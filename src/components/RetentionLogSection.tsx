@@ -178,16 +178,16 @@ export function RetentionLogSection({
             style={{
               fontSize: '0.84rem',
               fontWeight: 700,
-              color: '#e2e8f0',
+              color: 'var(--text-primary)',
               display: 'flex',
               alignItems: 'center',
               gap: '8px',
             }}
           >
-            <FileSpreadsheet size={16} color="#34d399" />
+            <FileSpreadsheet size={16} color="#10b981" />
             <span>Factory Report &amp; Claim Export</span>
           </span>
-          <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
+          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
             Matches {exportPreviewCount} entries ({exportPreviewUnits.toLocaleString()} units)
           </span>
         </div>
@@ -242,7 +242,7 @@ export function RetentionLogSection({
         </div>
 
         <div className="export-actions">
-          <span style={{ fontSize: '0.76rem', color: '#94a3b8' }}>
+          <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
             Columns: Date, Item Code, Item Description, Damaged Quantity, Issue Type, Verified By, Remarks
           </span>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -275,10 +275,10 @@ export function RetentionLogSection({
           style={{
             padding: '36px 20px',
             textAlign: 'center',
-            color: '#94a3b8',
+            color: 'var(--text-muted)',
           }}
         >
-          <p style={{ margin: 0, fontWeight: 600, color: '#cbd5e1' }}>
+          <p style={{ margin: 0, fontWeight: 600, color: 'var(--text-primary)' }}>
             No damage entries match the selected retention window or search filter.
           </p>
           <p style={{ margin: '6px 0 0', fontSize: '0.84rem' }}>
@@ -313,14 +313,14 @@ export function RetentionLogSection({
                       <td className="mono" style={{ whiteSpace: 'nowrap', fontSize: '0.8rem' }}>
                         <div>{rec.Date}</div>
                         {rec.Logged_At && (
-                          <div style={{ fontSize: '0.68rem', color: '#94a3b8' }}>
+                          <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
                             {rec.Logged_At.slice(11, 19) || rec.Logged_At}
                           </div>
                         )}
                         <div
                           style={{
                             fontSize: '0.68rem',
-                            color: isPending ? '#fbbf24' : '#34d399',
+                            color: isPending ? 'var(--hand-text)' : 'var(--emerald-text)',
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '4px',
@@ -331,11 +331,11 @@ export function RetentionLogSection({
                           {isPending ? 'Queued offline' : 'Synced'}
                         </div>
                       </td>
-                      <td className="mono" style={{ fontWeight: 700, color: '#7dd3fc', whiteSpace: 'nowrap' }}>
+                      <td className="mono" style={{ fontWeight: 700, color: 'var(--accent-sky-text)', whiteSpace: 'nowrap' }}>
                         {rec.Item_Code}
                       </td>
                       <td style={{ maxWidth: '220px' }}>
-                        {rec.Item_Description || <span style={{ color: '#64748b' }}>—</span>}
+                        {rec.Item_Description || <span style={{ color: 'var(--text-subtle)' }}>—</span>}
                       </td>
                       <td style={{ fontWeight: 700, fontSize: '0.95rem' }}>
                         {rec.Quantity}
@@ -346,8 +346,8 @@ export function RetentionLogSection({
                         </span>
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>{rec.Verified_By}</td>
-                      <td style={{ maxWidth: '200px', color: '#cbd5e1' }}>
-                        {rec.Remarks || <span style={{ color: '#64748b' }}>—</span>}
+                      <td style={{ maxWidth: '200px', color: 'var(--text-secondary)' }}>
+                        {rec.Remarks || <span style={{ color: 'var(--text-subtle)' }}>—</span>}
                       </td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                         {isConfirming ? (
@@ -410,10 +410,10 @@ export function RetentionLogSection({
                     }}
                   >
                     <div>
-                      <div className="mono" style={{ fontWeight: 800, color: '#7dd3fc', fontSize: '0.98rem' }}>
+                      <div className="mono" style={{ fontWeight: 800, color: 'var(--accent-sky-text)', fontSize: '0.98rem' }}>
                         {rec.Item_Code}
                       </div>
-                      <div style={{ fontSize: '0.88rem', color: '#e2e8f0', marginTop: '2px' }}>
+                      <div style={{ fontSize: '0.88rem', color: 'var(--text-primary)', marginTop: '2px' }}>
                         {rec.Item_Description || 'No description'}
                       </div>
                     </div>
@@ -422,14 +422,14 @@ export function RetentionLogSection({
                         textAlign: 'right',
                         padding: '4px 10px',
                         borderRadius: '10px',
-                        background: 'rgba(15, 23, 42, 0.75)',
-                        border: '1px solid rgba(148, 163, 184, 0.2)',
+                        background: 'var(--input-bg)',
+                        border: '1px solid var(--glass-border)',
                       }}
                     >
-                      <div style={{ fontSize: '0.68rem', color: '#94a3b8', textTransform: 'uppercase' }}>
+                      <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                         Qty
                       </div>
-                      <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>{rec.Quantity}</div>
+                      <div style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--text-primary)' }}>{rec.Quantity}</div>
                     </div>
                   </div>
 
@@ -437,13 +437,13 @@ export function RetentionLogSection({
                     <span className={`issue-badge ${isProd ? 'production' : 'handling'}`}>
                       {rec.Issue_Type}
                     </span>
-                    <span className="mono" style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
+                    <span className="mono" style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                       {rec.Date}
                     </span>
                     <span
                       style={{
                         fontSize: '0.72rem',
-                        color: isPending ? '#fbbf24' : '#34d399',
+                        color: isPending ? 'var(--hand-text)' : 'var(--emerald-text)',
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '4px',
@@ -460,10 +460,10 @@ export function RetentionLogSection({
                       justifyContent: 'space-between',
                       alignItems: 'center',
                       gap: '10px',
-                      borderTop: '1px solid rgba(148, 163, 184, 0.14)',
+                      borderTop: '1px solid var(--glass-border)',
                       paddingTop: '10px',
                       fontSize: '0.8rem',
-                      color: '#cbd5e1',
+                      color: 'var(--text-secondary)',
                     }}
                   >
                     <div>

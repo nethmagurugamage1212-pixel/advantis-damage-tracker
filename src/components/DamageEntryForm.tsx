@@ -3,6 +3,8 @@ import {
   AlertCircle,
   CheckCircle2,
   ClipboardPlus,
+  CloudOff,
+  CopyPlus,
   Factory,
   Loader2,
   Minus,
@@ -10,21 +12,28 @@ import {
   UserCheck,
   Wrench,
 } from 'lucide-react';
+import type { LastEntryTemplate } from '../services/storage';
 import type { DamageRecord, IssueType, SkuItem } from '../types/damage';
 import { getColomboToday } from '../utils/date';
 
 interface DamageEntryFormProps {
   skuMaster: SkuItem[];
   supervisors: string[];
+  initialSupervisor: string;
+  lastEntryTemplate: LastEntryTemplate | null;
+  pendingCount: number;
   isSubmitting: boolean;
   onSubmitRecord: (
-    entry: Omit<DamageRecord, 'ID' | 'syncStatus' | 'createdAt'>,
+    entry: Omit<DamageRecord, 'ID' | 'syncStatus' | 'createdAt' | 'Logged_At'>,
   ) => Promise<void>;
 }
 
 export function DamageEntryForm({
   skuMaster,
   supervisors,
+  initialSupervisor,
+  lastEntryTemplate,
+  pendingCount,
   isSubmitting,
   onSubmitRecord,
 }: DamageEntryFormProps) {
@@ -34,10 +43,11 @@ export function DamageEntryForm({
   const [descriptionTouched, setDescriptionTouched] = useState(false);
   const [quantity, setQuantity] = useState<number>(1);
   const [issueType, setIssueType] = useState<IssueType | ''>('');
-  const [verifiedBy, setVerifiedBy] = useState('');
+  const [verifiedBy, setVerifiedBy] = useState(initialSupervisor);
   const [remarks, setRemarks] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [repeatedNotice, setRepeatedNotice] = useState(false);
 
   const skuMap = useMemo(() => {
     const map = new Map<string, SkuItem>();
@@ -91,6 +101,21 @@ export function DamageEntryForm({
     }
   };
 
+  const handleRepeatLastEntry = () => {
+    if (!lastEntryTemplate) return;
+    setItemCode(lastEntryTemplate.Item_Code);
+    setItemDescription(lastEntryTemplate.Item_Description);
+    setDescriptionTouched(false);
+    setIssueType(lastEntryTemplate.Issue_Type);
+    if (lastEntryTemplate.Verified_By) {
+      setVerifiedBy(lastEntryTemplate.Verified_By);
+    }
+    setFormError(null);
+    setShowSuggestions(false);
+    setRepeatedNotice(true);
+    window.setTimeout(() => setRepeatedNotice(false), 1800);
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
@@ -128,7 +153,7 @@ export function DamageEntryForm({
       Remarks: remarks.trim(),
     });
 
-    // Reset item-specific fields while preserving date and supervisor for rapid floor entry
+    // Reset item-specific fields while remembering supervisor & date for rapid floor entry
     setItemCode('');
     setItemDescription('');
     setDescriptionTouched(false);
@@ -139,31 +164,54 @@ export function DamageEntryForm({
   };
 
   return (
-    <section className="glass-card panel-card no-print" aria-label="Floor Supervisor Damage Entry">
-      <div className="section-header">
+    <section
+      className="glass-card panel-card no-print"
+      aria-label="Floor Supervisor Damage Entry"
+    >
+      <div className="section-header" style={{ flexWrap: 'wrap' }}>
         <div>
           <h2 className="section-title">
             <ClipboardPlus size={20} color="#38bdf8" />
             <span>Floor Damage Entry</span>
           </h2>
           <p className="section-desc">
-            Log damaged stock in real time • Timezone: Asia/Colombo
+            Log damaged stock in real time • Asia/Colombo
           </p>
         </div>
-        <span
-          className="mono"
-          style={{
-            fontSize: '0.72rem',
-            padding: '4px 9px',
-            borderRadius: '999px',
-            background: 'rgba(56, 189, 248, 0.14)',
-            border: '1px solid rgba(56, 189, 248, 0.3)',
-            color: '#7dd3fc',
-          }}
-        >
-          {skuMaster.length} SKUs ready
+        <span className="mono sku-count-pill">
+          {skuMaster.length} SKU{skuMaster.length === 1 ? '' : 's'} ready
         </span>
       </div>
+
+      {/* Smart Floor Actions: Duplicate Last Entry + Offline Vault Counter */}
+      {(lastEntryTemplate || pendingCount > 0) && (
+        <div className="smart-floor-bar">
+          {lastEntryTemplate && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ minHeight: '44px', flex: '1 1 auto', fontSize: '0.82rem' }}
+              onClick={handleRepeatLastEntry}
+            >
+              <CopyPlus size={16} color="#38bdf8" />
+              <span>
+                {repeatedNotice
+                  ? `Loaded ${lastEntryTemplate.Item_Code}!`
+                  : `Duplicate / Repeat Last (${lastEntryTemplate.Item_Code})`}
+              </span>
+            </button>
+          )}
+
+          {pendingCount > 0 && (
+            <div className="offline-vault-pill" role="status">
+              <CloudOff size={15} />
+              <span>
+                {pendingCount} Saved Offline — Will Auto-Sync
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
       <form className="form-stack" onSubmit={handleSubmit} noValidate>
         <div className="form-row-2">
@@ -184,7 +232,7 @@ export function DamageEntryForm({
           <div>
             <label className="field-label" htmlFor="entry-qty">
               <span>Damaged Quantity</span>
-              <span style={{ color: '#64748b', fontWeight: 500 }}>Min 1</span>
+              <span className="field-hint">Min 1</span>
             </label>
             <div className="qty-stepper">
               <button
@@ -221,30 +269,29 @@ export function DamageEntryForm({
         <div className="autocomplete-wrap">
           <label className="field-label" htmlFor="entry-sku">
             <span>Item / SKU Code *</span>
-            <span style={{ color: '#64748b', fontWeight: 500 }}>
-              Type or select
-            </span>
+            <span className="field-hint">Type or select</span>
           </label>
-          <div style={{ position: 'relative' }}>
-            <input
-              id="entry-sku"
-              type="text"
-              className="field-input mono"
-              placeholder="e.g. AM 549 89"
-              value={itemCode}
-              onChange={(e) => handleCodeChange(e.target.value)}
-              onFocus={() => setShowSuggestions(true)}
-              onBlur={() => {
-                // Delay hide so touch/click on dropdown registers cleanly
-                setTimeout(() => setShowSuggestions(false), 180);
-              }}
-              autoComplete="off"
-              required
-            />
-          </div>
+          <input
+            id="entry-sku"
+            type="text"
+            className="field-input mono"
+            placeholder="e.g. AM 549 89"
+            value={itemCode}
+            onChange={(e) => handleCodeChange(e.target.value)}
+            onFocus={() => setShowSuggestions(true)}
+            onBlur={() => {
+              setTimeout(() => setShowSuggestions(false), 180);
+            }}
+            autoComplete="off"
+            required
+          />
 
           {showSuggestions && filteredSuggestions.length > 0 && (
-            <div className="autocomplete-list" role="listbox" aria-label="SKU Suggestions">
+            <div
+              className="autocomplete-list"
+              role="listbox"
+              aria-label="SKU Suggestions"
+            >
               {filteredSuggestions.map((sku) => (
                 <button
                   key={sku.code}
@@ -257,22 +304,15 @@ export function DamageEntryForm({
                 >
                   <span
                     className="mono"
-                    style={{ fontWeight: 700, color: '#7dd3fc', fontSize: '0.86rem' }}
+                    style={{
+                      fontWeight: 700,
+                      color: 'var(--accent-sky-text)',
+                      fontSize: '0.86rem',
+                    }}
                   >
                     {sku.code}
                   </span>
-                  <span
-                    style={{
-                      color: '#cbd5e1',
-                      fontSize: '0.82rem',
-                      textAlign: 'right',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {sku.description}
-                  </span>
+                  <span className="autocomplete-desc">{sku.description}</span>
                 </button>
               ))}
             </div>
@@ -282,9 +322,7 @@ export function DamageEntryForm({
         <div>
           <label className="field-label" htmlFor="entry-desc">
             <span>Item Description</span>
-            <span style={{ color: '#64748b', fontWeight: 500 }}>
-              Auto-fills or editable
-            </span>
+            <span className="field-hint">Auto-fills or editable</span>
           </label>
           <input
             id="entry-desc"
@@ -302,7 +340,7 @@ export function DamageEntryForm({
         <div>
           <span className="field-label">
             <span>Issue Type *</span>
-            <span style={{ color: '#64748b', fontWeight: 500 }}>Required</span>
+            <span className="field-hint">Required</span>
           </span>
           <div className="issue-toggle-grid" role="group" aria-label="Issue Type">
             <button
@@ -321,7 +359,7 @@ export function DamageEntryForm({
                 <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
                   Production Issue
                 </div>
-                <div style={{ fontSize: '0.73rem', color: '#94a3b8' }}>
+                <div className="issue-subtext">
                   Factory Claim / Seal / Defect
                 </div>
               </div>
@@ -343,7 +381,7 @@ export function DamageEntryForm({
                 <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
                   Handling / Warehouse Issue
                 </div>
-                <div style={{ fontSize: '0.73rem', color: '#94a3b8' }}>
+                <div className="issue-subtext">
                   Forklift / Drop / Stacking
                 </div>
               </div>
@@ -354,58 +392,44 @@ export function DamageEntryForm({
         <div>
           <label className="field-label" htmlFor="entry-supervisor-input">
             <span>Verified By (Supervisor Name) *</span>
-            <UserCheck size={14} color="#94a3b8" />
+            <UserCheck size={14} />
           </label>
 
-          <div className="chip-row" aria-label="Quick select supervisor">
-            {supervisors.slice(0, 6).map((sup) => (
-              <button
-                key={sup}
-                type="button"
-                className={`chip-btn ${verifiedBy === sup ? 'active' : ''}`}
-                onClick={() => {
-                  setVerifiedBy(sup);
-                  setFormError(null);
-                }}
-              >
-                {sup}
-              </button>
-            ))}
-          </div>
-
-          <div className="form-row-2">
-            <select
-              aria-label="Select supervisor from dropdown"
-              className="field-select"
-              value={supervisors.includes(verifiedBy) ? verifiedBy : ''}
-              onChange={(e) => {
-                if (e.target.value) {
-                  setVerifiedBy(e.target.value);
-                  setFormError(null);
-                }
-              }}
-            >
-              <option value="">Choose from list...</option>
+          {supervisors.length > 0 && (
+            <div className="chip-row" aria-label="Saved supervisor quick-chips">
               {supervisors.map((sup) => (
-                <option key={sup} value={sup}>
+                <button
+                  key={sup}
+                  type="button"
+                  className={`chip-btn ${verifiedBy === sup ? 'active' : ''}`}
+                  onClick={() => {
+                    setVerifiedBy(sup);
+                    setFormError(null);
+                  }}
+                >
                   {sup}
-                </option>
+                </button>
               ))}
-            </select>
+            </div>
+          )}
 
-            <input
-              id="entry-supervisor-input"
-              type="text"
-              className="field-input"
-              placeholder="Or type custom name..."
-              value={verifiedBy}
-              onChange={(e) => {
-                setVerifiedBy(e.target.value);
-                setFormError(null);
-              }}
-              required
-            />
-          </div>
+          <input
+            id="entry-supervisor-input"
+            type="text"
+            className="field-input"
+            placeholder="Enter your name (remembered on this device)"
+            value={verifiedBy}
+            onChange={(e) => {
+              setVerifiedBy(e.target.value);
+              setFormError(null);
+            }}
+            required
+          />
+          {supervisors.length === 0 && (
+            <p className="field-helper-note">
+              Names entered on this device (or configured in Handover Setup) appear as quick-chips automatically.
+            </p>
+          )}
         </div>
 
         <div>
@@ -423,21 +447,7 @@ export function DamageEntryForm({
         </div>
 
         {formError && (
-          <div
-            role="alert"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '9px',
-              padding: '11px 14px',
-              borderRadius: '12px',
-              background: 'rgba(244, 63, 94, 0.16)',
-              border: '1px solid rgba(251, 113, 133, 0.45)',
-              color: '#fecdd3',
-              fontSize: '0.84rem',
-              fontWeight: 500,
-            }}
-          >
+          <div role="alert" className="form-error-banner">
             <AlertCircle size={17} style={{ flexShrink: 0 }} />
             <span>{formError}</span>
           </div>

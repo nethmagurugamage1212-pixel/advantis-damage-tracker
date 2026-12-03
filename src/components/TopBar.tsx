@@ -2,10 +2,13 @@ import {
   Cloud,
   CloudOff,
   Database,
+  Download,
+  Moon,
   RefreshCw,
   ShieldCheck,
-  Warehouse,
+  Sun,
 } from 'lucide-react';
+import type { ThemeMode } from '../services/storage';
 import type { SheetConfig } from '../types/damage';
 import { formatColomboTimeOnly } from '../utils/date';
 
@@ -15,6 +18,10 @@ interface TopBarProps {
   isOnline: boolean;
   pendingCount: number;
   lastSyncIso: string | null;
+  theme: ThemeMode;
+  showInstallTrigger: boolean;
+  onToggleTheme: () => void;
+  onOpenInstallBanner: () => void;
   onSyncNow: () => void;
   onOpenSetup: () => void;
 }
@@ -25,6 +32,10 @@ export function TopBar({
   isOnline,
   pendingCount,
   lastSyncIso,
+  theme,
+  showInstallTrigger,
+  onToggleTheme,
+  onOpenInstallBanner,
   onSyncNow,
   onOpenSetup,
 }: TopBarProps) {
@@ -34,19 +45,25 @@ export function TopBar({
   return (
     <header className="glass-card topbar no-print">
       <div className="brand-row">
-        <div className="brand-badge" aria-hidden="true">
-          <Warehouse size={24} />
+        <div className="brand-badge-emblem" aria-hidden="true">
+          <img
+            src="/advantis-emblem.svg"
+            alt=""
+            width={48}
+            height={48}
+            style={{ borderRadius: '14px', display: 'block' }}
+          />
         </div>
         <div>
           <h1 className="brand-title">Advantis Warehouse Damage Tracker</h1>
           <div className="brand-subtitle">
-            <span>Advantis 3PL • Siyambalape Facility</span>
+            <span>Advantis 3PL • Siyambalape Hub</span>
             <span>•</span>
-            <span>60-Day Retention &amp; Claim Log</span>
+            <span>Offline-First PWA</span>
             {isConnected && (
               <>
                 <span>•</span>
-                <span>10s Real-Time Multi-Device Sync</span>
+                <span>10s Multi-Device Sync</span>
               </>
             )}
           </div>
@@ -72,32 +89,38 @@ export function TopBar({
                 : 'Connected to Company Sheet'}
           </span>
           {isConnected && lastSyncIso && (
-            <span
-              className="mono"
-              style={{
-                padding: '2px 8px',
-                borderRadius: '999px',
-                background: 'rgba(2, 6, 23, 0.38)',
-                fontSize: '0.71rem',
-              }}
-            >
+            <span className="mono status-sync-time">
               Last synced: {formatColomboTimeOnly(lastSyncIso)}
             </span>
           )}
           {pendingCount > 0 && (
-            <span
-              style={{
-                padding: '2px 7px',
-                borderRadius: '999px',
-                background: 'rgba(245, 158, 11, 0.25)',
-                color: '#fde68a',
-                fontSize: '0.72rem',
-              }}
-            >
-              {pendingCount} pending
-            </span>
+            <span className="status-pending-chip">{pendingCount} pending</span>
           )}
         </div>
+
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={onToggleTheme}
+          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+          title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
+          style={{ minWidth: '44px', padding: '0 12px' }}
+        >
+          {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+          <span className="hide-xs">{theme === 'dark' ? 'Light' : 'Dark'}</span>
+        </button>
+
+        {showInstallTrigger && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={onOpenInstallBanner}
+            title="Install Advantis Siyambalape Hub App"
+          >
+            <Download size={16} />
+            <span>Install</span>
+          </button>
+        )}
 
         <button
           type="button"

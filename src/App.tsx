@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 import { DamageEntryForm } from './components/DamageEntryForm';
 import { HandoverSetupModal } from './components/HandoverSetupModal';
+import {
+  InstallPromptBanner,
+  type BeforeInstallPromptEvent,
+} from './components/InstallPromptBanner';
 import { KpiCards } from './components/KpiCards';
+import { OperationsMiniDashboard } from './components/OperationsMiniDashboard';
 import { PrintSummaryView } from './components/PrintSummaryView';
 import { RetentionLogSection } from './components/RetentionLogSection';
+import { SplashScreen } from './components/SplashScreen';
 import { TopBar } from './components/TopBar';
 import {
   postSheetAdd,
@@ -14,13 +20,20 @@ import {
 import {
   addSupervisorName,
   getEffectiveSheetConfig,
+  getLastEntryTemplate,
+  getLastSupervisor,
   getLastSyncTime,
+  getStoredTheme,
   loadLocalRecords,
   loadSkuMaster,
   loadSupervisors,
   saveImportedSkus,
+  saveLastEntryTemplate,
   saveLastSyncTime,
   saveLocalRecords,
+  saveTheme,
+  type LastEntryTemplate,
+  type ThemeMode,
 } from './services/storage';
 import type {
   DamageRecord,
@@ -52,6 +65,25 @@ function generateRecordId(): string {
   return `DMG-${Date.now()}-${randomPart}`;
 }
 
+function detectStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    nav.standalone === true
+  );
+}
+
+function detectIosSafari(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  const isIos =
+    /iPad|iPhone|iPod/.test(ua) ||
+    (ua.includes('Macintosh') && navigator.maxTouchPoints > 1);
+  const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+  return isIos && isSafari;
+}
+
 const WINDOW_LABELS: Record<RetentionWindow, string> = {
   '7d': 'Last 7 Days',
   '30d': 'Last 30 Days',
@@ -70,12 +102,26 @@ export function App() {
   const [supervisors, setSupervisors] = useState<string[]>(() =>
     loadSupervisors(),
   );
+  const [initialSupervisor] = useState<string>(() => getLastSupervisor());
+  const [lastEntryTemplate, setLastEntryTemplate] =
+    useState<LastEntryTemplate | null>(() => getLastEntryTemplate());
+
   const [lastSyncIso, setLastSyncIso] = useState<string | null>(() =>
     getLastSyncTime(),
   );
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
+  const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme());
+
+  // PWA Install State
+  const [isStandalone, setIsStandalone] = useState<boolean>(() =>
+    detectStandalone(),
+  );
+  const [isIosSafari] = useState<boolean>(() => detectIosSafari());
+  const [deferredPrompt, setDeferredPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [installDismissed, setInstallDismissed] = useState(false);
 
   const [isSyncing, setIsSyncing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -108,6 +154,48 @@ export function App() {
     [],
   );
 
+  // Apply Liquid Glass Light/Dark theme to document root & theme-color meta
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    saveTheme(theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme === 'dark' ? '#0b1528' : '#eef4fb');
+    }
+  }, [theme]);
+
+  // Capture beforeinstallprompt & standalone changes
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e as BeforeInstallPromptEvent);
+    };
+
+    const handleAppInstalled = () => {
+      setDeferredPrompt(null);
+      setIsStandalone(true);
+      notify('Advantis Siyambalape Hub installed successfully.', 'success');
+    };
+
+    const mediaQuery = window.matchMedia('(display-mode: standalone)');
+    const handleDisplayModeChange = (e: MediaQueryListEvent) => {
+      setIsStandalone(e.matches);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    mediaQuery.addEventListener('change', handleDisplayModeChange);
+
+    return () => {
+      window.removeEventListener(
+        'beforeinstallprompt',
+        handleBeforeInstallPrompt,
+      );
+      window.removeEventListener('appinstalled', handleAppInstalled);
+      mediaQuery.removeEventListener('change', handleDisplayModeChange);
+    };
+  }, [notify]);
+
   // Persist records to localStorage whenever they change
   useEffect(() => {
     saveLocalRecords(records);
@@ -132,7 +220,10 @@ export function App() {
 
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         if (options.notifyOnResult) {
-          notify('Device is offline. Entries remain safe in local cache.', 'warning');
+          notify(
+            'Device is offline. Entries remain safe in Offline Vault.',
+            'warning',
+          );
         }
         return;
       }
@@ -191,8 +282,7 @@ export function App() {
     [notify],
   );
 
-  // Real-time 10-second background polling (only when tab is visible & Sheet is connected),
-  // initial mount sync, visibility resume sync, and automatic offline queue flush on 'online'.
+  // Real-time 10-second background polling + offline queue auto-flush
   useEffect(() => {
     const syncSilently = (notifyOnFlush: boolean) => {
       if (syncInFlightRef.current) return;
@@ -217,14 +307,13 @@ export function App() {
           }
         })
         .catch(() => {
-          // Silent failure during background poll; local cache stays intact
+          // Silent failure during background poll
         })
         .finally(() => {
           syncInFlightRef.current = false;
         });
     };
 
-    // Initial sync on mount
     syncSilently(true);
 
     const intervalId = window.setInterval(() => {
@@ -247,7 +336,7 @@ export function App() {
     const handleOffline = () => {
       setIsOnline(false);
       notify(
-        'Warehouse Wi-Fi lost — switched to Offline Cache mode. Entries will auto-sync when online.',
+        'Warehouse Wi-Fi lost — entries will be saved in Offline Vault and auto-synced.',
         'warning',
       );
     };
@@ -264,13 +353,34 @@ export function App() {
     };
   }, [notify]);
 
+  const handleInstallClick = async () => {
+    if (!deferredPrompt) return;
+    await deferredPrompt.prompt();
+    const choice = await deferredPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      setDeferredPrompt(null);
+      setInstallDismissed(true);
+    }
+  };
+
   const handleSubmitRecord = async (
     entry: Omit<DamageRecord, 'ID' | 'syncStatus' | 'createdAt' | 'Logged_At'>,
   ) => {
     if (isSubmitting) return;
     setIsSubmitting(true);
+
     const updatedSupervisors = addSupervisorName(entry.Verified_By);
     setSupervisors(updatedSupervisors);
+
+    const template: LastEntryTemplate = {
+      Item_Code: entry.Item_Code,
+      Item_Description: entry.Item_Description,
+      Issue_Type: entry.Issue_Type,
+      Verified_By: entry.Verified_By,
+      Quantity: entry.Quantity,
+    };
+    saveLastEntryTemplate(template);
+    setLastEntryTemplate(template);
 
     const loggedAt = getColomboTimestamp();
     const newRecord: DamageRecord = {
@@ -281,13 +391,12 @@ export function App() {
       syncStatus: 'pending_add',
     };
 
-    // Optimistically save to offline cache immediately so floor supervisors never lose data
     setRecords((prev) => [newRecord, ...prev]);
 
     const activeConfig = getEffectiveSheetConfig();
     if (activeConfig.source === 'none') {
       notify(
-        `Saved ${newRecord.Item_Code} (Qty ${newRecord.Quantity}) to Offline Cache.`,
+        `Saved ${newRecord.Item_Code} (Qty ${newRecord.Quantity}) to Offline Vault.`,
         'warning',
       );
       setIsSubmitting(false);
@@ -310,7 +419,7 @@ export function App() {
       );
     } catch {
       notify(
-        `Wi-Fi/Sheet unreachable — saved ${newRecord.Item_Code} safely in Offline Cache. Auto-syncs when online.`,
+        `Saved Offline — ${newRecord.Item_Code} queued in Offline Vault and will auto-sync.`,
         'warning',
       );
     } finally {
@@ -324,14 +433,12 @@ export function App() {
 
     const activeConfig = getEffectiveSheetConfig();
 
-    // If it was never synced to remote or no sheet is connected, remove immediately
     if (target.syncStatus === 'pending_add' || activeConfig.source === 'none') {
       setRecords((prev) => prev.filter((r) => r.ID !== id));
       notify(`Removed ${target.Item_Code} from local log.`, 'success');
       return;
     }
 
-    // Mark pending_delete optimistically
     setRecords((prev) =>
       prev.map((r) =>
         r.ID === id ? { ...r, syncStatus: 'pending_delete' } : r,
@@ -367,7 +474,6 @@ export function App() {
     }
   };
 
-  // Records visible in selected retention window (excluding pending_delete)
   const retentionRecords = useMemo(() => {
     const active = records.filter((r) => r.syncStatus !== 'pending_delete');
     if (retentionWindow === 'all') return active;
@@ -437,8 +543,13 @@ export function App() {
     window.print();
   };
 
+  const canShowInstall =
+    !isStandalone && (Boolean(deferredPrompt) || isIosSafari);
+
   return (
     <>
+      <SplashScreen />
+
       <div className="app-shell">
         <TopBar
           sheetConfig={sheetConfig}
@@ -446,10 +557,30 @@ export function App() {
           isOnline={isOnline}
           pendingCount={pendingCount}
           lastSyncIso={lastSyncIso}
+          theme={theme}
+          showInstallTrigger={canShowInstall && installDismissed}
+          onToggleTheme={() =>
+            setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+          }
+          onOpenInstallBanner={() => setInstallDismissed(false)}
           onSyncNow={() =>
             void runBackgroundSync({ notifyOnResult: true, notifyOnFlush: true })
           }
           onOpenSetup={() => setSetupOpen(true)}
+        />
+
+        <InstallPromptBanner
+          visible={canShowInstall && !installDismissed}
+          isIosSafari={isIosSafari}
+          canPromptInstall={Boolean(deferredPrompt)}
+          onInstallClick={handleInstallClick}
+          onDismiss={() => setInstallDismissed(true)}
+        />
+
+        <OperationsMiniDashboard
+          records={retentionRecords}
+          pendingCount={pendingCount}
+          isOnline={isOnline}
         />
 
         <KpiCards
@@ -461,6 +592,9 @@ export function App() {
           <DamageEntryForm
             skuMaster={skuMaster}
             supervisors={supervisors}
+            initialSupervisor={initialSupervisor}
+            lastEntryTemplate={lastEntryTemplate}
+            pendingCount={pendingCount}
             isSubmitting={isSubmitting}
             onSubmitRecord={handleSubmitRecord}
           />
@@ -490,6 +624,8 @@ export function App() {
       {setupOpen && (
         <HandoverSetupModal
           currentConfig={sheetConfig}
+          supervisors={supervisors}
+          onSupervisorsChange={setSupervisors}
           onClose={() => setSetupOpen(false)}
           onConnected={async () => {
             setSheetConfig(getEffectiveSheetConfig());
@@ -508,9 +644,15 @@ export function App() {
 
       {toast && (
         <div className={`toast-banner ${toast.tone} no-print`} role="status">
-          {toast.tone === 'success' && <CheckCircle2 size={18} style={{ flexShrink: 0 }} />}
-          {toast.tone === 'warning' && <AlertTriangle size={18} style={{ flexShrink: 0 }} />}
-          {toast.tone === 'error' && <XCircle size={18} style={{ flexShrink: 0 }} />}
+          {toast.tone === 'success' && (
+            <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
+          )}
+          {toast.tone === 'warning' && (
+            <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+          )}
+          {toast.tone === 'error' && (
+            <XCircle size={18} style={{ flexShrink: 0 }} />
+          )}
           <span>{toast.message}</span>
         </div>
       )}

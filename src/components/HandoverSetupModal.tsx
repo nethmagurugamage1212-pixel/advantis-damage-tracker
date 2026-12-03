@@ -8,15 +8,19 @@ import {
   EyeOff,
   KeyRound,
   Lock,
+  Plus,
   ShieldAlert,
   Unplug,
+  Users,
   X,
 } from 'lucide-react';
 import { APPS_SCRIPT_CODE } from '../constants/appsScript';
 import { testSheetConnection } from '../services/sheetsApi';
 import {
+  addSupervisorName,
   clearSavedSheetConfig,
   getAdminPin,
+  removeSupervisorName,
   saveAdminPin,
   saveSheetConfig,
 } from '../services/storage';
@@ -24,6 +28,8 @@ import type { SheetConfig } from '../types/damage';
 
 interface HandoverSetupModalProps {
   currentConfig: SheetConfig;
+  supervisors: string[];
+  onSupervisorsChange: (updated: string[]) => void;
   onClose: () => void;
   onConnected: () => Promise<void>;
   onNotify: (msg: string, tone?: 'success' | 'warning' | 'error') => void;
@@ -31,10 +37,12 @@ interface HandoverSetupModalProps {
 
 export function HandoverSetupModal({
   currentConfig,
+  supervisors,
+  onSupervisorsChange,
   onClose,
   onConnected,
   onNotify,
-}: Omit<HandoverSetupModalProps, 'isOpen'>) {
+}: HandoverSetupModalProps) {
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
@@ -50,6 +58,7 @@ export function HandoverSetupModal({
     message: string;
   } | null>(null);
 
+  const [newSupervisor, setNewSupervisor] = useState('');
   const [newPin, setNewPin] = useState('');
   const [pinSavedMsg, setPinSavedMsg] = useState<string | null>(null);
 
@@ -107,6 +116,19 @@ export function HandoverSetupModal({
     void onConnected();
   };
 
+  const handleAddSupervisor = () => {
+    const trimmed = newSupervisor.trim();
+    if (!trimmed) return;
+    const updated = addSupervisorName(trimmed);
+    onSupervisorsChange(updated);
+    setNewSupervisor('');
+  };
+
+  const handleRemoveSupervisor = (name: string) => {
+    const updated = removeSupervisorName(name);
+    onSupervisorsChange(updated);
+  };
+
   const handleUpdatePin = () => {
     const trimmed = newPin.trim();
     if (trimmed.length < 4) {
@@ -151,7 +173,7 @@ export function HandoverSetupModal({
           <button
             type="button"
             className="btn btn-secondary"
-            style={{ minHeight: '40px', padding: '8px 10px' }}
+            style={{ minHeight: '44px', padding: '8px 12px' }}
             onClick={onClose}
             aria-label="Close modal"
           >
@@ -163,14 +185,20 @@ export function HandoverSetupModal({
           <form
             onSubmit={handleUnlock}
             className="glass-subcard"
-            style={{ padding: '22px', display: 'flex', flexDirection: 'column', gap: '14px' }}
+            style={{
+              padding: '22px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#7dd3fc' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--accent-sky-text)' }}>
               <Lock size={20} />
               <strong>IT / Admin PIN Required</strong>
             </div>
-            <p style={{ margin: 0, fontSize: '0.85rem', color: '#cbd5e1' }}>
-              Enter the Admin PIN to view the Google Apps Script deployment code and configure the company Google Sheet endpoint. (Default PIN: <code className="mono">1234</code>)
+            <p style={{ margin: 0, fontSize: '0.85rem', opacity: 0.9 }}>
+              Enter the Admin PIN to view the Google Apps Script deployment code, manage device supervisor quick-chips, and configure the company Google Sheet endpoint. (Default PIN:{' '}
+              <code className="mono">1234</code>)
             </p>
             <div>
               <label className="field-label" htmlFor="admin-pin-input">
@@ -197,7 +225,7 @@ export function HandoverSetupModal({
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
-                  color: '#fda4af',
+                  color: 'var(--prod-text)',
                   fontSize: '0.83rem',
                 }}
               >
@@ -224,7 +252,7 @@ export function HandoverSetupModal({
                 style={{
                   margin: '0 0 10px',
                   fontSize: '0.94rem',
-                  color: '#7dd3fc',
+                  color: 'var(--accent-sky-text)',
                   fontWeight: 700,
                 }}
               >
@@ -238,24 +266,24 @@ export function HandoverSetupModal({
                   flexDirection: 'column',
                   gap: '7px',
                   fontSize: '0.83rem',
-                  color: '#cbd5e1',
                   lineHeight: 1.5,
                 }}
               >
                 <li>
                   Create a new Google Sheet under the Advantis / Company Google account and rename the tab to{' '}
-                  <code className="mono" style={{ color: '#f8fafc' }}>Damage_Logs</code>.
+                  <code className="mono">Damage_Logs</code>.
                 </li>
                 <li>
                   In Row 1, enter these exact column headers from A1 to I1:{' '}
-                  <code className="mono" style={{ color: '#7dd3fc' }}>
+                  <code className="mono" style={{ color: 'var(--accent-sky-text)' }}>
                     ID | Date | Item_Code | Item_Description | Quantity | Issue_Type | Verified_By | Remarks | Logged_At
                   </code>
                 </li>
                 <li>
                   Click <strong>Extensions → Apps Script</strong>, delete any starter code, and paste the script copied below. It includes{' '}
-                  <code className="mono">LockService.getScriptLock()</code> concurrency protection, duplicate <code className="mono">ID</code> prevention, and automatic <code className="mono">Asia/Colombo</code> <code className="mono">Logged_At</code> audit timestamps. (Optionally change{' '}
-                  <code className="mono">API_TOKEN</code> from <code className="mono">ADVANTIS_DMG_2026_SECURE</code> to your own secret.)
+                  <code className="mono">LockService.getScriptLock()</code> concurrency protection, duplicate{' '}
+                  <code className="mono">ID</code> prevention, and automatic{' '}
+                  <code className="mono">Asia/Colombo</code> <code className="mono">Logged_At</code> audit timestamps.
                 </li>
                 <li>
                   Click <strong>Deploy → New deployment</strong>, choose type <strong>Web app</strong>, set{' '}
@@ -280,13 +308,13 @@ export function HandoverSetupModal({
                   marginBottom: '10px',
                 }}
               >
-                <span style={{ fontSize: '0.9rem', fontWeight: 700, color: '#f8fafc' }}>
+                <span style={{ fontSize: '0.9rem', fontWeight: 700 }}>
                   Google Apps Script Backend (<code className="mono">Code.gs</code>)
                 </span>
                 <button
                   type="button"
                   className="btn btn-emerald"
-                  style={{ minHeight: '40px', padding: '7px 14px', fontSize: '0.82rem' }}
+                  style={{ minHeight: '44px', padding: '7px 14px', fontSize: '0.82rem' }}
                   onClick={handleCopyScript}
                 >
                   {copiedScript ? <Check size={16} /> : <Copy size={16} />}
@@ -304,7 +332,7 @@ export function HandoverSetupModal({
               className="glass-subcard"
               style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '14px' }}
             >
-              <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#f8fafc' }}>
+              <div style={{ fontSize: '0.92rem', fontWeight: 700 }}>
                 Connect Company Sheet Endpoint
               </div>
 
@@ -367,7 +395,7 @@ export function HandoverSetupModal({
                         ? 'rgba(52, 211, 153, 0.45)'
                         : 'rgba(251, 113, 133, 0.45)'
                     }`,
-                    color: testResult.ok ? '#a7f3d0' : '#fecdd3',
+                    color: testResult.ok ? 'var(--emerald-text)' : 'var(--prod-text)',
                   }}
                 >
                   {testResult.ok ? (
@@ -404,6 +432,73 @@ export function HandoverSetupModal({
               </div>
             </form>
 
+            {/* Admin-Configured Supervisor Quick-Chips (No dummy names) */}
+            <div
+              className="glass-subcard"
+              style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '12px' }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.92rem', fontWeight: 700 }}>
+                <Users size={16} color="#38bdf8" />
+                <span>Device Supervisor Quick-Chips</span>
+              </div>
+              <p style={{ margin: 0, fontSize: '0.8rem', opacity: 0.85 }}>
+                Pre-configure authorized Siyambalape supervisors for quick 1-tap selection on this tablet/PC (saved only in local browser storage).
+              </p>
+
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <input
+                  type="text"
+                  className="field-input"
+                  style={{ minHeight: '44px' }}
+                  placeholder="Add supervisor full name..."
+                  value={newSupervisor}
+                  onChange={(e) => setNewSupervisor(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ minHeight: '44px' }}
+                  onClick={handleAddSupervisor}
+                >
+                  <Plus size={16} />
+                  <span>Add</span>
+                </button>
+              </div>
+
+              {supervisors.length > 0 ? (
+                <div className="chip-row" style={{ marginBottom: 0 }}>
+                  {supervisors.map((sup) => (
+                    <span
+                      key={sup}
+                      className="chip-btn active"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                    >
+                      <span>{sup}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSupervisor(sup)}
+                        aria-label={`Remove ${sup}`}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'inherit',
+                          cursor: 'pointer',
+                          padding: 0,
+                          display: 'inline-flex',
+                        }}
+                      >
+                        <X size={13} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span style={{ fontSize: '0.78rem', opacity: 0.7 }}>
+                  No supervisor names saved on this device yet.
+                </span>
+              )}
+            </div>
+
             {/* Change Admin PIN */}
             <div
               className="glass-subcard"
@@ -424,7 +519,7 @@ export function HandoverSetupModal({
                   id="new-admin-pin"
                   type="password"
                   className="field-input mono"
-                  style={{ minHeight: '42px' }}
+                  style={{ minHeight: '44px' }}
                   placeholder="New PIN (min 4 characters)"
                   value={newPin}
                   onChange={(e) => setNewPin(e.target.value)}
@@ -433,14 +528,14 @@ export function HandoverSetupModal({
               <button
                 type="button"
                 className="btn btn-secondary"
-                style={{ minHeight: '42px' }}
+                style={{ minHeight: '44px' }}
                 onClick={handleUpdatePin}
               >
                 <KeyRound size={15} />
                 <span>Update PIN</span>
               </button>
               {pinSavedMsg && (
-                <div style={{ width: '100%', fontSize: '0.78rem', color: '#7dd3fc' }}>
+                <div style={{ width: '100%', fontSize: '0.78rem', color: 'var(--accent-sky-text)' }}>
                   {pinSavedMsg}
                 </div>
               )}

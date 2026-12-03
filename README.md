@@ -8,14 +8,20 @@ Designed specifically for **zero-credential enterprise handover**: no personal G
 
 ## Key Features
 
+- **Offline-First Progressive Web App (PWA)**
+  - Powered by `vite-plugin-pwa` with `registerType: 'autoUpdate'` and full Workbox asset precaching (`**/*.{js,css,html,ico,png,svg,woff2}`).
+  - Automatic cross-device install banner: 1-tap `Install Advantis App` on Chrome/Edge (Android, Windows, Mac) and a visual 2-step `Share -> Add to Home Screen` guide for iPhone/iPad Safari (auto-hides in `standalone` mode).
+  - Smooth 1.4-second sliding splash screen (`Advantis Siyambalape Hub — Warehouse Quality & Damage Control`).
+  - Apple-inspired Liquid Glass UI with persistent **Light / Dark Mode** toggle and a glanceable **Operations Mini-Dashboard** (Today's Damaged Units, Production vs. Handling % split bar, Top Affected SKU today, Offline Vault queue).
 - **Floor Supervisor Damage Entry Form**
   - **Date:** Defaults to `Asia/Colombo` today, editable via date picker.
-  - **Item / SKU Code:** Uppercase autocomplete input pre-seeded with `AM 549 89` (`Dettol 4L`) and sample warehouse SKUs, plus custom SKU entry and `.xlsx` SKU Master import.
+  - **Item / SKU Code:** Uppercase autocomplete input pre-seeded with `AM 549 89` (`Dettol 4L`), plus custom SKU entry and `.xlsx` SKU Master import.
   - **Item Description:** Auto-fills for known SKUs or accepts custom edits.
   - **Damaged Quantity:** Large mobile-first `-` / `+` stepper + numeric input (minimum `1`).
   - **Issue Type (Required):** High-contrast toggle cards for `Production Issue` (Factory Claim) vs `Handling / Warehouse Issue`.
-  - **Verified By:** Quick-select supervisor chips, dropdown list, and custom name entry.
-  - **Remarks:** Optional batch/pallet/incident note.
+  - **Verified By:** Clean text input that remembers the supervisor's name on that device (`localStorage`) + quick-chips built solely from names entered on that device or configured by Admin inside **Handover Setup** (zero hardcoded dummy names).
+  - **Duplicate / Repeat Last Entry:** 1-tap button to pre-fill SKU, Issue Type, and Supervisor for fast multi-batch logging.
+  - **Offline Vault Counter:** Displays exact locally queued entries (`Saved Offline — Will Auto-Sync`) and flushes automatically when online.
 - **60-Day Retention Log & Factory Claim Export**
   - KPI summary cards: Total Damaged Units, Production Issues, Handling Issues, and Today's Logged Entries.
   - Filterable by `Last 7 Days`, `Last 30 Days`, `Last 60 Days (Active)`, and `All`, plus instant search by Item Code, Description, or Supervisor.
