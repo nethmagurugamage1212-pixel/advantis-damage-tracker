@@ -1,0 +1,466 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ClipboardPlus,
+  Factory,
+  Minus,
+  Package,
+  Plus,
+  UserCheck,
+  Wrench,
+} from 'lucide-react';
+import type { DamageRecord, IssueType, SkuItem } from '../types/damage';
+import { getColomboToday } from '../utils/date';
+
+interface DamageEntryFormProps {
+  skuMaster: SkuItem[];
+  supervisors: string[];
+  isSubmitting: boolean;
+  onSubmitRecord: (
+    entry: Omit<DamageRecord, 'ID' | 'syncStatus' | 'createdAt'>,
+  ) => Promise<void>;
+}
+
+export function DamageEntryForm({
+  skuMaster,
+  supervisors,
+  isSubmitting,
+  onSubmitRecord,
+}: DamageEntryFormProps) {
+  const [date, setDate] = useState<string>(() => getColomboToday());
+  const [itemCode, setItemCode] = useState('');
+  const [itemDescription, setItemDescription] = useState('');
+  const [descriptionTouched, setDescriptionTouched] = useState(false);
+  const [quantity, setQuantity] = useState<number>(1);
+  const [issueType, setIssueType] = useState<IssueType | ''>('');
+  const [verifiedBy, setVerifiedBy] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const skuMap = useMemo(() => {
+    const map = new Map<string, SkuItem>();
+    for (const item of skuMaster) {
+      map.set(item.code.toUpperCase(), item);
+    }
+    return map;
+  }, [skuMaster]);
+
+  const filteredSuggestions = useMemo(() => {
+    const q = itemCode.trim().toLowerCase();
+    if (!q) return skuMaster.slice(0, 8);
+    return skuMaster
+      .filter(
+        (s) =>
+          s.code.toLowerCase().includes(q) ||
+          s.description.toLowerCase().includes(q),
+      )
+      .slice(0, 10);
+  }, [itemCode, skuMaster]);
+
+  const handleCodeChange = (rawVal: string) => {
+    const upper = rawVal.toUpperCase();
+    setItemCode(upper);
+    setShowSuggestions(true);
+    setFormError(null);
+
+    const exact = skuMap.get(upper.trim());
+    if (exact) {
+      setItemDescription(exact.description);
+      setDescriptionTouched(false);
+    } else if (!descriptionTouched) {
+      setItemDescription('');
+    }
+  };
+
+  const handleSelectSku = (sku: SkuItem) => {
+    setItemCode(sku.code.toUpperCase());
+    setItemDescription(sku.description);
+    setDescriptionTouched(false);
+    setShowSuggestions(false);
+    setFormError(null);
+  };
+
+  const handleQuantityChange = (val: string) => {
+    const parsed = parseInt(val, 10);
+    if (Number.isNaN(parsed)) {
+      setQuantity(1);
+    } else {
+      setQuantity(Math.max(1, parsed));
+    }
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+
+    const cleanCode = itemCode.trim().toUpperCase();
+    const cleanSupervisor = verifiedBy.trim();
+
+    if (!date) {
+      setFormError('Please select a valid Date.');
+      return;
+    }
+    if (!cleanCode) {
+      setFormError('Item / SKU Code is required.');
+      return;
+    }
+    if (!issueType) {
+      setFormError(
+        'Please select an Issue Type (Production Issue or Handling / Warehouse Issue).',
+      );
+      return;
+    }
+    if (!cleanSupervisor) {
+      setFormError('Verified By (Supervisor Name) is required.');
+      return;
+    }
+
+    await onSubmitRecord({
+      Date: date,
+      Item_Code: cleanCode,
+      Item_Description: itemDescription.trim(),
+      Quantity: Math.max(1, Number(quantity) || 1),
+      Issue_Type: issueType,
+      Verified_By: cleanSupervisor,
+      Remarks: remarks.trim(),
+    });
+
+    // Reset item-specific fields while preserving date and supervisor for rapid floor entry
+    setItemCode('');
+    setItemDescription('');
+    setDescriptionTouched(false);
+    setQuantity(1);
+    setIssueType('');
+    setRemarks('');
+    setShowSuggestions(false);
+  };
+
+  return (
+    <section className="glass-card panel-card no-print" aria-label="Floor Supervisor Damage Entry">
+      <div className="section-header">
+        <div>
+          <h2 className="section-title">
+            <ClipboardPlus size={20} color="#38bdf8" />
+            <span>Floor Damage Entry</span>
+          </h2>
+          <p className="section-desc">
+            Log damaged stock in real time • Timezone: Asia/Colombo
+          </p>
+        </div>
+        <span
+          className="mono"
+          style={{
+            fontSize: '0.72rem',
+            padding: '4px 9px',
+            borderRadius: '999px',
+            background: 'rgba(56, 189, 248, 0.14)',
+            border: '1px solid rgba(56, 189, 248, 0.3)',
+            color: '#7dd3fc',
+          }}
+        >
+          {skuMaster.length} SKUs ready
+        </span>
+      </div>
+
+      <form className="form-stack" onSubmit={handleSubmit} noValidate>
+        <div className="form-row-2">
+          <div>
+            <label className="field-label" htmlFor="entry-date">
+              <span>Date (Asia/Colombo)</span>
+            </label>
+            <input
+              id="entry-date"
+              type="date"
+              className="field-input"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              required
+            />
+          </div>
+
+          <div>
+            <label className="field-label" htmlFor="entry-qty">
+              <span>Damaged Quantity</span>
+              <span style={{ color: '#64748b', fontWeight: 500 }}>Min 1</span>
+            </label>
+            <div className="qty-stepper">
+              <button
+                type="button"
+                className="qty-btn"
+                aria-label="Decrease quantity"
+                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                disabled={quantity <= 1}
+              >
+                <Minus size={18} />
+              </button>
+              <input
+                id="entry-qty"
+                type="number"
+                min={1}
+                step={1}
+                inputMode="numeric"
+                className="field-input qty-input"
+                value={quantity}
+                onChange={(e) => handleQuantityChange(e.target.value)}
+              />
+              <button
+                type="button"
+                className="qty-btn"
+                aria-label="Increase quantity"
+                onClick={() => setQuantity((q) => q + 1)}
+              >
+                <Plus size={18} />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="autocomplete-wrap">
+          <label className="field-label" htmlFor="entry-sku">
+            <span>Item / SKU Code *</span>
+            <span style={{ color: '#64748b', fontWeight: 500 }}>
+              Type or select
+            </span>
+          </label>
+          <div style={{ position: 'relative' }}>
+            <input
+              id="entry-sku"
+              type="text"
+              className="field-input mono"
+              placeholder="e.g. AM 549 89"
+              value={itemCode}
+              onChange={(e) => handleCodeChange(e.target.value)}
+              onFocus={() => setShowSuggestions(true)}
+              onBlur={() => {
+                // Delay hide so touch/click on dropdown registers cleanly
+                setTimeout(() => setShowSuggestions(false), 180);
+              }}
+              autoComplete="off"
+              required
+            />
+          </div>
+
+          {showSuggestions && filteredSuggestions.length > 0 && (
+            <div className="autocomplete-list" role="listbox" aria-label="SKU Suggestions">
+              {filteredSuggestions.map((sku) => (
+                <button
+                  key={sku.code}
+                  type="button"
+                  className="autocomplete-item"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    handleSelectSku(sku);
+                  }}
+                >
+                  <span
+                    className="mono"
+                    style={{ fontWeight: 700, color: '#7dd3fc', fontSize: '0.86rem' }}
+                  >
+                    {sku.code}
+                  </span>
+                  <span
+                    style={{
+                      color: '#cbd5e1',
+                      fontSize: '0.82rem',
+                      textAlign: 'right',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {sku.description}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <label className="field-label" htmlFor="entry-desc">
+            <span>Item Description</span>
+            <span style={{ color: '#64748b', fontWeight: 500 }}>
+              Auto-fills or editable
+            </span>
+          </label>
+          <input
+            id="entry-desc"
+            type="text"
+            className="field-input"
+            placeholder="e.g. Dettol 4L"
+            value={itemDescription}
+            onChange={(e) => {
+              setItemDescription(e.target.value);
+              setDescriptionTouched(true);
+            }}
+          />
+        </div>
+
+        <div>
+          <span className="field-label">
+            <span>Issue Type *</span>
+            <span style={{ color: '#64748b', fontWeight: 500 }}>Required</span>
+          </span>
+          <div className="issue-toggle-grid" role="group" aria-label="Issue Type">
+            <button
+              type="button"
+              className={`issue-toggle-btn ${
+                issueType === 'Production Issue' ? 'active-production' : ''
+              }`}
+              onClick={() => {
+                setIssueType('Production Issue');
+                setFormError(null);
+              }}
+              aria-pressed={issueType === 'Production Issue'}
+            >
+              <Factory size={20} color="#fb7185" style={{ flexShrink: 0 }} />
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                  Production Issue
+                </div>
+                <div style={{ fontSize: '0.73rem', color: '#94a3b8' }}>
+                  Factory Claim / Seal / Defect
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className={`issue-toggle-btn ${
+                issueType === 'Handling / Warehouse Issue' ? 'active-handling' : ''
+              }`}
+              onClick={() => {
+                setIssueType('Handling / Warehouse Issue');
+                setFormError(null);
+              }}
+              aria-pressed={issueType === 'Handling / Warehouse Issue'}
+            >
+              <Wrench size={20} color="#fbbf24" style={{ flexShrink: 0 }} />
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                  Handling / Warehouse Issue
+                </div>
+                <div style={{ fontSize: '0.73rem', color: '#94a3b8' }}>
+                  Forklift / Drop / Stacking
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label className="field-label" htmlFor="entry-supervisor-input">
+            <span>Verified By (Supervisor Name) *</span>
+            <UserCheck size={14} color="#94a3b8" />
+          </label>
+
+          <div className="chip-row" aria-label="Quick select supervisor">
+            {supervisors.slice(0, 6).map((sup) => (
+              <button
+                key={sup}
+                type="button"
+                className={`chip-btn ${verifiedBy === sup ? 'active' : ''}`}
+                onClick={() => {
+                  setVerifiedBy(sup);
+                  setFormError(null);
+                }}
+              >
+                {sup}
+              </button>
+            ))}
+          </div>
+
+          <div className="form-row-2">
+            <select
+              aria-label="Select supervisor from dropdown"
+              className="field-select"
+              value={supervisors.includes(verifiedBy) ? verifiedBy : ''}
+              onChange={(e) => {
+                if (e.target.value) {
+                  setVerifiedBy(e.target.value);
+                  setFormError(null);
+                }
+              }}
+            >
+              <option value="">Choose from list...</option>
+              {supervisors.map((sup) => (
+                <option key={sup} value={sup}>
+                  {sup}
+                </option>
+              ))}
+            </select>
+
+            <input
+              id="entry-supervisor-input"
+              type="text"
+              className="field-input"
+              placeholder="Or type custom name..."
+              value={verifiedBy}
+              onChange={(e) => {
+                setVerifiedBy(e.target.value);
+                setFormError(null);
+              }}
+              required
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="field-label" htmlFor="entry-remarks">
+            <span>Remarks (Optional)</span>
+          </label>
+          <input
+            id="entry-remarks"
+            type="text"
+            className="field-input"
+            placeholder="Batch #, pallet location, or damage note..."
+            value={remarks}
+            onChange={(e) => setRemarks(e.target.value)}
+          />
+        </div>
+
+        {formError && (
+          <div
+            role="alert"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '9px',
+              padding: '11px 14px',
+              borderRadius: '12px',
+              background: 'rgba(244, 63, 94, 0.16)',
+              border: '1px solid rgba(251, 113, 133, 0.45)',
+              color: '#fecdd3',
+              fontSize: '0.84rem',
+              fontWeight: 500,
+            }}
+          >
+            <AlertCircle size={17} style={{ flexShrink: 0 }} />
+            <span>{formError}</span>
+          </div>
+        )}
+
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={isSubmitting}
+          style={{ width: '100%', minHeight: '52px', fontSize: '0.98rem' }}
+        >
+          {isSubmitting ? (
+            <>
+              <Package size={18} />
+              <span>Saving Entry...</span>
+            </>
+          ) : (
+            <>
+              <CheckCircle2 size={18} />
+              <span>Log Damage Entry</span>
+            </>
+          )}
+        </button>
+      </form>
+    </section>
+  );
+}

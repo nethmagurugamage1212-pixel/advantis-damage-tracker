@@ -1,0 +1,36 @@
+export type IssueType = 'Production Issue' | 'Handling / Warehouse Issue';
+
+export type SyncStatus = 'synced' | 'pending_add' | 'pending_delete';
+
+export interface DamageRecord {
+  ID: string;
+  Date: string; // YYYY-MM-DD (Asia/Colombo)
+  Item_Code: string;
+  Item_Description: string;
+  Quantity: number;
+  Issue_Type: IssueType;
+  Verified_By: string;
+  Remarks: string;
+  /** Local-only sync metadata; not sent to Google Sheets columns */
+  syncStatus?: SyncStatus;
+  createdAt?: string;
+}
+
+export interface SkuItem {
+  code: string;
+  description: string;
+  source?: 'default' | 'imported';
+}
+
+export interface SheetConfig {
+  apiUrl: string;
+  apiToken: string;
+  source: 'localStorage' | 'env' | 'none';
+}
+
+export type RetentionWindow = '7d' | '30d' | '60d' | 'all';
+
+export type ExportIssueFilter =
+  | 'All Issues'
+  | 'Production Issue Only - Factory Claim'
+  | 'Handling Issue Only';
