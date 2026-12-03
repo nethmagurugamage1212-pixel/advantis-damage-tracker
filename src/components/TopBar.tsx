@@ -7,11 +7,12 @@ import {
   Warehouse,
 } from 'lucide-react';
 import type { SheetConfig } from '../types/damage';
-import { formatColomboDateTime } from '../utils/date';
+import { formatColomboTimeOnly } from '../utils/date';
 
 interface TopBarProps {
   sheetConfig: SheetConfig;
   isSyncing: boolean;
+  isOnline: boolean;
   pendingCount: number;
   lastSyncIso: string | null;
   onSyncNow: () => void;
@@ -21,12 +22,14 @@ interface TopBarProps {
 export function TopBar({
   sheetConfig,
   isSyncing,
+  isOnline,
   pendingCount,
   lastSyncIso,
   onSyncNow,
   onOpenSetup,
 }: TopBarProps) {
   const isConnected = sheetConfig.source !== 'none';
+  const showLiveBadge = isConnected && isOnline;
 
   return (
     <header className="glass-card topbar no-print">
@@ -40,10 +43,10 @@ export function TopBar({
             <span>Advantis 3PL • Siyambalape Facility</span>
             <span>•</span>
             <span>60-Day Retention &amp; Claim Log</span>
-            {lastSyncIso && isConnected && (
+            {isConnected && (
               <>
                 <span>•</span>
-                <span>Last sync: {formatColomboDateTime(lastSyncIso)}</span>
+                <span>10s Real-Time Multi-Device Sync</span>
               </>
             )}
           </div>
@@ -52,7 +55,7 @@ export function TopBar({
 
       <div className="topbar-actions">
         <div
-          className={`status-pill ${isConnected ? 'connected' : 'offline'}`}
+          className={`status-pill ${showLiveBadge ? 'connected' : 'offline'}`}
           title={
             isConnected
               ? `Configured via ${sheetConfig.source === 'env' ? 'Environment Variables' : 'IT Handover Setup'}`
@@ -60,16 +63,34 @@ export function TopBar({
           }
         >
           <span className="pulse-dot" />
-          {isConnected ? <Cloud size={15} /> : <CloudOff size={15} />}
+          {showLiveBadge ? <Cloud size={15} /> : <CloudOff size={15} />}
           <span>
-            {isConnected ? 'Connected to Company Sheet' : 'Local Offline Mode'}
+            {!isConnected
+              ? 'Local Offline Mode'
+              : !isOnline
+                ? 'Offline (Cached)'
+                : 'Connected to Company Sheet'}
           </span>
+          {isConnected && lastSyncIso && (
+            <span
+              className="mono"
+              style={{
+                padding: '2px 8px',
+                borderRadius: '999px',
+                background: 'rgba(2, 6, 23, 0.38)',
+                fontSize: '0.71rem',
+              }}
+            >
+              Last synced: {formatColomboTimeOnly(lastSyncIso)}
+            </span>
+          )}
           {pendingCount > 0 && (
             <span
               style={{
                 padding: '2px 7px',
                 borderRadius: '999px',
-                background: 'rgba(2, 6, 23, 0.45)',
+                background: 'rgba(245, 158, 11, 0.25)',
+                color: '#fde68a',
                 fontSize: '0.72rem',
               }}
             >

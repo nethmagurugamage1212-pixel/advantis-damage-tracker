@@ -247,13 +247,14 @@ export function HandoverSetupModal({
                   <code className="mono" style={{ color: '#f8fafc' }}>Damage_Logs</code>.
                 </li>
                 <li>
-                  In Row 1, enter these exact column headers from A1 to H1:{' '}
+                  In Row 1, enter these exact column headers from A1 to I1:{' '}
                   <code className="mono" style={{ color: '#7dd3fc' }}>
-                    ID | Date | Item_Code | Item_Description | Quantity | Issue_Type | Verified_By | Remarks
+                    ID | Date | Item_Code | Item_Description | Quantity | Issue_Type | Verified_By | Remarks | Logged_At
                   </code>
                 </li>
                 <li>
-                  Click <strong>Extensions → Apps Script</strong>, delete any starter code, and paste the script copied below. (Optionally change{' '}
+                  Click <strong>Extensions → Apps Script</strong>, delete any starter code, and paste the script copied below. It includes{' '}
+                  <code className="mono">LockService.getScriptLock()</code> concurrency protection, duplicate <code className="mono">ID</code> prevention, and automatic <code className="mono">Asia/Colombo</code> <code className="mono">Logged_At</code> audit timestamps. (Optionally change{' '}
                   <code className="mono">API_TOKEN</code> from <code className="mono">ADVANTIS_DMG_2026_SECURE</code> to your own secret.)
                 </li>
                 <li>

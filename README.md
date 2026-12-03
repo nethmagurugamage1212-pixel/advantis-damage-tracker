@@ -23,10 +23,11 @@ Designed specifically for **zero-credential enterprise handover**: no personal G
     `Date`, `Item Code`, `Item Description`, `Damaged Quantity`, `Issue Type`, `Verified By`, `Remarks`.
   - Print / PDF Summary view via browser print (`window.print()`).
   - `Import SKU Master (.xlsx)` button to load company SKU catalogs into `localStorage`.
-- **Offline-First Cache & Zero-CORS Google Sheets Sync**
-  - Writes immediately to `localStorage` so floor supervisors never lose entries during warehouse Wi-Fi drops.
-  - Uses `POST` with `Content-Type: text/plain;charset=utf-8` to avoid CORS preflight failures against Google Apps Script.
-  - Queues offline additions and deletions and reconciles them automatically on `Sync Now`.
+- **Real-Time Multi-Device Sync & Offline Auto-Flush**
+  - Automatic 10-second background polling whenever the browser tab is active (`document.visibilityState === 'visible'`), silently merging entries from other floor supervisors without resetting active form inputs.
+  - Instant offline queue auto-flush when connectivity returns (`online` event) and on every poll cycle.
+  - Live `Last synced: HH:MM:SS` indicator with animated connection pulse dot in the top-right status pill.
+  - Apps Script backend protected with `LockService.getScriptLock()`, duplicate `ID` prevention on retries, and 9th column `Logged_At` (`Asia/Colombo` audit timestamp).
 
 ---
 
@@ -40,9 +41,9 @@ Advantis IT can connect their own Google Workspace sheet in under 5 minutes eith
 2. Enter the Admin PIN (default: `1234`, stored in `localStorage` and changeable once unlocked).
 3. Create a new Google Sheet in the Advantis Google account:
    - Rename the first sheet tab to `Damage_Logs`.
-   - Set Row 1 headers (`A1:H1`) to:
+   - Set Row 1 headers (`A1:I1`) to:
      ```text
-     ID | Date | Item_Code | Item_Description | Quantity | Issue_Type | Verified_By | Remarks
+     ID | Date | Item_Code | Item_Description | Quantity | Issue_Type | Verified_By | Remarks | Logged_At
      ```
 4. In the Google Sheet, go to **Extensions → Apps Script**.
 5. Click **Copy Apps Script (`Code.gs`)** inside the Handover Setup modal and paste it into `Code.gs` (optionally update `API_TOKEN`).

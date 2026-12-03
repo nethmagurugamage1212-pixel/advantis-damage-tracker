@@ -11,6 +11,7 @@ export interface DamageRecord {
   Issue_Type: IssueType;
   Verified_By: string;
   Remarks: string;
+  Logged_At?: string;
   /** Local-only sync metadata; not sent to Google Sheets columns */
   syncStatus?: SyncStatus;
   createdAt?: string;

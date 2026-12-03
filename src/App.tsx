@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 import { DamageEntryForm } from './components/DamageEntryForm';
 import { HandoverSetupModal } from './components/HandoverSetupModal';
@@ -29,7 +29,12 @@ import type {
   SheetConfig,
   SkuItem,
 } from './types/damage';
-import { getColomboToday, getDateDaysAgo, isWithinLastDays } from './utils/date';
+import {
+  getColomboTimestamp,
+  getColomboToday,
+  getDateDaysAgo,
+  isWithinLastDays,
+} from './utils/date';
 import {
   exportDamageReportXlsx,
   filterRecordsForExport,
@@ -54,6 +59,8 @@ const WINDOW_LABELS: Record<RetentionWindow, string> = {
   all: 'All Time',
 };
 
+const POLL_INTERVAL_MS = 10_000;
+
 export function App() {
   const [records, setRecords] = useState<DamageRecord[]>(() => loadLocalRecords());
   const [sheetConfig, setSheetConfig] = useState<SheetConfig>(() =>
@@ -65,6 +72,9 @@ export function App() {
   );
   const [lastSyncIso, setLastSyncIso] = useState<string | null>(() =>
     getLastSyncTime(),
+  );
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
 
   const [isSyncing, setIsSyncing] = useState(false);
@@ -85,6 +95,8 @@ export function App() {
   const [exportIssueFilter, setExportIssueFilter] =
     useState<ExportIssueFilter>('All Issues');
 
+  const syncInFlightRef = useRef(false);
+
   const notify = useCallback(
     (message: string, tone: 'success' | 'warning' | 'error' = 'success') => {
       const id = Date.now();
@@ -101,13 +113,14 @@ export function App() {
     saveLocalRecords(records);
   }, [records]);
 
-  const performSync = useCallback(
-    async (silent = false) => {
+  const runBackgroundSync = useCallback(
+    async (options: { notifyOnResult: boolean; notifyOnFlush: boolean }) => {
+      if (syncInFlightRef.current) return;
       const activeConfig = getEffectiveSheetConfig();
       setSheetConfig(activeConfig);
 
       if (activeConfig.source === 'none') {
-        if (!silent) {
+        if (options.notifyOnResult) {
           notify(
             'Running in Local Offline Mode. Open Handover Setup to link a Company Sheet.',
             'warning',
@@ -117,7 +130,18 @@ export function App() {
         return;
       }
 
-      setIsSyncing(true);
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (options.notifyOnResult) {
+          notify('Device is offline. Entries remain safe in local cache.', 'warning');
+        }
+        return;
+      }
+
+      syncInFlightRef.current = true;
+      if (options.notifyOnResult) {
+        setIsSyncing(true);
+      }
+
       try {
         const currentLocal = loadLocalRecords();
         const result = await syncWithSheet(activeConfig, currentLocal);
@@ -128,7 +152,8 @@ export function App() {
         saveLastSyncTime(nowIso);
         setLastSyncIso(nowIso);
 
-        if (!silent) {
+        const flushedCount = result.pushedAdds + result.pushedDeletes;
+        if (options.notifyOnResult) {
           const parts: string[] = [
             `Synced ${result.records.length} rows with Company Sheet`,
           ];
@@ -141,9 +166,14 @@ export function App() {
             parts.join(' • '),
             result.failedCount > 0 ? 'warning' : 'success',
           );
+        } else if (options.notifyOnFlush && flushedCount > 0) {
+          notify(
+            `Flushed ${flushedCount} queued offline change(s) to Company Sheet.`,
+            'success',
+          );
         }
       } catch (err) {
-        if (!silent) {
+        if (options.notifyOnResult) {
           notify(
             err instanceof Error
               ? `Sync failed (kept offline cache): ${err.message}`
@@ -152,44 +182,101 @@ export function App() {
           );
         }
       } finally {
-        setIsSyncing(false);
+        syncInFlightRef.current = false;
+        if (options.notifyOnResult) {
+          setIsSyncing(false);
+        }
       }
     },
     [notify],
   );
 
-  // Initial sync on mount if configured
+  // Real-time 10-second background polling (only when tab is visible & Sheet is connected),
+  // initial mount sync, visibility resume sync, and automatic offline queue flush on 'online'.
   useEffect(() => {
-    const cfg = getEffectiveSheetConfig();
-    if (cfg.source === 'none') return;
-    let cancelled = false;
-    void syncWithSheet(cfg, loadLocalRecords())
-      .then((result) => {
-        if (cancelled) return;
-        setRecords(result.records);
-        saveLocalRecords(result.records);
-        const nowIso = new Date().toISOString();
-        saveLastSyncTime(nowIso);
-        setLastSyncIso(nowIso);
-      })
-      .catch(() => {
-        // Offline or unreachable on initial load; retain localStorage cache silently
-      });
-    return () => {
-      cancelled = true;
+    const syncSilently = (notifyOnFlush: boolean) => {
+      if (syncInFlightRef.current) return;
+      const cfg = getEffectiveSheetConfig();
+      if (cfg.source === 'none') return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+      syncInFlightRef.current = true;
+      void syncWithSheet(cfg, loadLocalRecords())
+        .then((result) => {
+          setRecords(result.records);
+          saveLocalRecords(result.records);
+          const nowIso = new Date().toISOString();
+          saveLastSyncTime(nowIso);
+          setLastSyncIso(nowIso);
+          const flushed = result.pushedAdds + result.pushedDeletes;
+          if (notifyOnFlush && flushed > 0) {
+            notify(
+              `Connection restored — flushed ${flushed} queued offline change(s) to Company Sheet.`,
+              'success',
+            );
+          }
+        })
+        .catch(() => {
+          // Silent failure during background poll; local cache stays intact
+        })
+        .finally(() => {
+          syncInFlightRef.current = false;
+        });
     };
-  }, []);
+
+    // Initial sync on mount
+    syncSilently(true);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        syncSilently(true);
+      }
+    }, POLL_INTERVAL_MS);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncSilently(true);
+      }
+    };
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      syncSilently(true);
+    };
+
+    const handleOffline = () => {
+      setIsOnline(false);
+      notify(
+        'Warehouse Wi-Fi lost — switched to Offline Cache mode. Entries will auto-sync when online.',
+        'warning',
+      );
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [notify]);
 
   const handleSubmitRecord = async (
-    entry: Omit<DamageRecord, 'ID' | 'syncStatus' | 'createdAt'>,
+    entry: Omit<DamageRecord, 'ID' | 'syncStatus' | 'createdAt' | 'Logged_At'>,
   ) => {
+    if (isSubmitting) return;
     setIsSubmitting(true);
     const updatedSupervisors = addSupervisorName(entry.Verified_By);
     setSupervisors(updatedSupervisors);
 
+    const loggedAt = getColomboTimestamp();
     const newRecord: DamageRecord = {
       ...entry,
       ID: generateRecordId(),
+      Logged_At: loggedAt,
       createdAt: new Date().toISOString(),
       syncStatus: 'pending_add',
     };
@@ -223,7 +310,7 @@ export function App() {
       );
     } catch {
       notify(
-        `Wi-Fi/Sheet unreachable — saved ${newRecord.Item_Code} safely in Offline Cache. Tap Sync Now later.`,
+        `Wi-Fi/Sheet unreachable — saved ${newRecord.Item_Code} safely in Offline Cache. Auto-syncs when online.`,
         'warning',
       );
     } finally {
@@ -257,7 +344,7 @@ export function App() {
       notify(`Deleted ${target.Item_Code} from Company Sheet.`, 'success');
     } catch {
       notify(
-        `Offline: queued deletion for ${target.Item_Code}. Will remove from Sheet on next Sync.`,
+        `Offline: queued deletion for ${target.Item_Code}. Will remove from Sheet automatically when online.`,
         'warning',
       );
     }
@@ -356,9 +443,12 @@ export function App() {
         <TopBar
           sheetConfig={sheetConfig}
           isSyncing={isSyncing}
+          isOnline={isOnline}
           pendingCount={pendingCount}
           lastSyncIso={lastSyncIso}
-          onSyncNow={() => void performSync(false)}
+          onSyncNow={() =>
+            void runBackgroundSync({ notifyOnResult: true, notifyOnFlush: true })
+          }
           onOpenSetup={() => setSetupOpen(true)}
         />
 
@@ -403,7 +493,7 @@ export function App() {
           onClose={() => setSetupOpen(false)}
           onConnected={async () => {
             setSheetConfig(getEffectiveSheetConfig());
-            await performSync(false);
+            await runBackgroundSync({ notifyOnResult: true, notifyOnFlush: true });
           }}
           onNotify={notify}
         />

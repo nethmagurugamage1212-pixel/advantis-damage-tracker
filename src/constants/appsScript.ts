@@ -18,7 +18,9 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  const lock = LockService.getScriptLock();
   try {
+    lock.waitLock(10000);
     const payload = JSON.parse(e.postData.contents);
     if (payload.token !== API_TOKEN) {
       return jsonResponse({ status: 'error', message: 'Unauthorized' });
@@ -26,9 +28,17 @@ function doPost(e) {
     const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
     if (payload.action === 'add') {
       const item = payload.record;
+      const existing = sheet.getDataRange().getValues();
+      for (let i = 1; i < existing.length; i++) {
+        if (String(existing[i][0]) === String(item.ID)) {
+          return jsonResponse({ status: 'success', message: 'Already saved' });
+        }
+      }
+      const loggedAt = item.Logged_At || Utilities.formatDate(new Date(), 'Asia/Colombo', 'yyyy-MM-dd HH:mm:ss');
       sheet.appendRow([
         item.ID, item.Date, item.Item_Code, item.Item_Description || '',
-        Number(item.Quantity), item.Issue_Type, item.Verified_By, item.Remarks || ''
+        Number(item.Quantity), item.Issue_Type, item.Verified_By, item.Remarks || '',
+        loggedAt
       ]);
       return jsonResponse({ status: 'success', message: 'Saved' });
     }
@@ -45,6 +55,10 @@ function doPost(e) {
     return jsonResponse({ status: 'error', message: 'Invalid action' });
   } catch (err) {
     return jsonResponse({ status: 'error', message: err.toString() });
+  } finally {
+    if (lock.hasLock()) {
+      lock.releaseLock();
+    }
   }
 }
 
@@ -61,4 +75,5 @@ export const SHEET_HEADERS = [
   'Issue_Type',
   'Verified_By',
   'Remarks',
+  'Logged_At',
 ] as const;

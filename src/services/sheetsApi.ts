@@ -1,5 +1,9 @@
 import type { DamageRecord, IssueType, SheetConfig } from '../types/damage';
-import { normalizeSheetDate } from '../utils/date';
+import {
+  getColomboTimestamp,
+  normalizeLoggedAt,
+  normalizeSheetDate,
+} from '../utils/date';
 
 interface SheetGetResponse {
   status: 'success' | 'error';
@@ -29,6 +33,7 @@ function normalizeRow(row: Record<string, unknown>, index: number): DamageRecord
     Issue_Type: normalizeIssueType(row.Issue_Type ?? row.issue_type),
     Verified_By: String(row.Verified_By ?? row.verified_by ?? '').trim(),
     Remarks: String(row.Remarks ?? row.remarks ?? '').trim(),
+    Logged_At: normalizeLoggedAt(row.Logged_At ?? row.logged_at),
     syncStatus: 'synced',
   };
 }
@@ -81,6 +86,7 @@ export async function postSheetAdd(
         Issue_Type: record.Issue_Type,
         Verified_By: record.Verified_By,
         Remarks: record.Remarks,
+        Logged_At: record.Logged_At || getColomboTimestamp(),
       },
     }),
   });
@@ -198,6 +204,9 @@ export async function syncWithSheet(
 
   merged.sort((a, b) => {
     if (a.Date !== b.Date) return b.Date.localeCompare(a.Date);
+    if (a.Logged_At && b.Logged_At && a.Logged_At !== b.Logged_At) {
+      return b.Logged_At.localeCompare(a.Logged_At);
+    }
     return b.ID.localeCompare(a.ID);
   });
 

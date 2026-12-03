@@ -4,8 +4,8 @@ import {
   CheckCircle2,
   ClipboardPlus,
   Factory,
+  Loader2,
   Minus,
-  Package,
   Plus,
   UserCheck,
   Wrench,
@@ -93,6 +93,7 @@ export function DamageEntryForm({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setFormError(null);
 
     const cleanCode = itemCode.trim().toUpperCase();
@@ -446,12 +447,16 @@ export function DamageEntryForm({
           type="submit"
           className="btn btn-primary"
           disabled={isSubmitting}
+          aria-busy={isSubmitting}
           style={{ width: '100%', minHeight: '52px', fontSize: '0.98rem' }}
         >
           {isSubmitting ? (
             <>
-              <Package size={18} />
-              <span>Saving Entry...</span>
+              <Loader2
+                size={18}
+                style={{ animation: 'spin 0.85s linear infinite' }}
+              />
+              <span>Logging &amp; Syncing...</span>
             </>
           ) : (
             <>

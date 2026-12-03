@@ -312,6 +312,11 @@ export function RetentionLogSection({
                     <tr key={rec.ID}>
                       <td className="mono" style={{ whiteSpace: 'nowrap', fontSize: '0.8rem' }}>
                         <div>{rec.Date}</div>
+                        {rec.Logged_At && (
+                          <div style={{ fontSize: '0.68rem', color: '#94a3b8' }}>
+                            {rec.Logged_At.slice(11, 19) || rec.Logged_At}
+                          </div>
+                        )}
                         <div
                           style={{
                             fontSize: '0.68rem',
