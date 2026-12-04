@@ -13,8 +13,8 @@
     radial-gradient(circle at 50% 95%, rgba(16, 185, 129, 0.12), transparent 42%),
     linear-gradient(160deg, #050b18 0%, #0b162c 48%, #0f1d38 100%);
 
-  --glass-bg: rgba(12, 24, 46, 0.74);
-  --glass-bg-soft: rgba(24, 40, 70, 0.56);
+  --glass-bg: rgba(10, 20, 40, 0.62);
+  --glass-bg-soft: rgba(20, 35, 62, 0.52);
   --glass-border: rgba(148, 163, 184, 0.22);
   --glass-border-strong: rgba(148, 163, 184, 0.36);
   --glass-highlight: rgba(255, 255, 255, 0.08);
@@ -56,8 +56,8 @@
     radial-gradient(circle at 50% 96%, rgba(16, 185, 129, 0.1), transparent 40%),
     linear-gradient(160deg, #f3f7fc 0%, #e7eef8 52%, #dfe9f6 100%);
 
-  --glass-bg: rgba(255, 255, 255, 0.78);
-  --glass-bg-soft: rgba(243, 248, 254, 0.84);
+  --glass-bg: rgba(255, 255, 255, 0.68);
+  --glass-bg-soft: rgba(245, 249, 255, 0.76);
   --glass-border: rgba(15, 23, 42, 0.11);
   --glass-border-strong: rgba(15, 23, 42, 0.18);
   --glass-highlight: rgba(255, 255, 255, 0.85);
@@ -232,14 +232,14 @@ body {
 
 .portal-bg-image {
   position: absolute;
-  inset: -24px;
+  inset: -16px;
   background-image: url('/advantis-warehouse-bg.png');
-  background-position: center center;
+  background-position: center 28%;
   background-size: cover;
   background-repeat: no-repeat;
-  filter: blur(7px) saturate(0.85);
-  transform: scale(1.04);
-  opacity: 0.22;
+  filter: blur(3.5px) brightness(0.82) saturate(0.95);
+  transform: scale(1.03);
+  opacity: 0.78;
 }
 
 .portal-bg-layer::after {
@@ -247,24 +247,24 @@ body {
   position: absolute;
   inset: 0;
   background: linear-gradient(
-    170deg,
-    rgba(5, 11, 24, 0.76) 0%,
-    rgba(11, 22, 44, 0.68) 50%,
-    rgba(15, 29, 56, 0.82) 100%
+    180deg,
+    rgba(6, 13, 27, 0.34) 0%,
+    rgba(10, 20, 40, 0.28) 45%,
+    rgba(6, 13, 27, 0.52) 100%
   );
 }
 
 [data-theme='light'] .portal-bg-image {
-  filter: blur(7px) saturate(0.9);
-  opacity: 0.25;
+  filter: blur(3.5px) brightness(1.03) saturate(0.95);
+  opacity: 0.72;
 }
 
 [data-theme='light'] .portal-bg-layer::after {
   background: linear-gradient(
-    170deg,
-    rgba(241, 246, 253, 0.78) 0%,
-    rgba(231, 238, 248, 0.72) 55%,
-    rgba(223, 233, 246, 0.84) 100%
+    180deg,
+    rgba(241, 246, 253, 0.34) 0%,
+    rgba(235, 242, 251, 0.26) 50%,
+    rgba(226, 236, 248, 0.44) 100%
   );
 }
 
