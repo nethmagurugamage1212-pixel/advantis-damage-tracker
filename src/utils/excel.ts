@@ -106,6 +106,22 @@ export function exportDamageReportXlsx(
   return { fileName, count: records.length, totalUnits };
 }
 
+function findHeaderIndex(
+  headers: string[],
+  exactPatterns: RegExp[],
+  fallbackPattern?: RegExp,
+): number {
+  for (const pat of exactPatterns) {
+    const idx = headers.findIndex((h) => pat.test(h));
+    if (idx !== -1) return idx;
+  }
+  if (fallbackPattern) {
+    const idx = headers.findIndex((h) => fallbackPattern.test(h));
+    if (idx !== -1) return idx;
+  }
+  return -1;
+}
+
 export async function parseSkuMasterFile(file: File): Promise<SkuItem[]> {
   const buffer = await file.arrayBuffer();
   const workbook = XLSX.read(buffer, { type: 'array' });
@@ -115,51 +131,99 @@ export async function parseSkuMasterFile(file: File): Promise<SkuItem[]> {
   }
 
   const sheet = workbook.Sheets[firstSheetName];
-  const jsonRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
+  // Use header: 1 (2D array) to avoid allocating 38-key objects across 5,800+ WMS rows
+  const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+    header: 1,
     defval: '',
   });
 
-  if (jsonRows.length === 0) {
+  if (rows.length < 2) {
     throw new Error('No data rows found in the first worksheet.');
   }
 
-  const sampleKeys = Object.keys(jsonRows[0]);
-  const codeKey =
-    sampleKeys.find((k) =>
-      /^(item[_\s-]*code|sku[_\s-]*code|sku|code|material[_\s-]*code|item)$/i.test(
-        k.trim(),
-      ),
-    ) ||
-    sampleKeys.find((k) => /code|sku/i.test(k)) ||
-    sampleKeys[0];
+  const headers = rows[0].map((h) => String(h ?? '').trim());
 
-  const descKey =
-    sampleKeys.find((k) =>
-      /^(item[_\s-]*description|description|item[_\s-]*name|name|desc|product)$/i.test(
-        k.trim(),
-      ),
-    ) ||
-    sampleKeys.find((k) => /desc|name|product|title/i.test(k)) ||
-    sampleKeys[1];
+  let codeIdx = findHeaderIndex(
+    headers,
+    [
+      /^sku[_\s-]*code$/i,
+      /^item[_\s-]*code$/i,
+      /^code$/i,
+      /^sku$/i,
+      /^material[_\s-]*code$/i,
+      /^item$/i,
+    ],
+    /sku.*code|item.*code|\bcode\b|\bsku\b/i,
+  );
+  if (codeIdx === -1) codeIdx = 0;
+
+  let descIdx = findHeaderIndex(
+    headers,
+    [
+      /^sku[_\s-]*desc(?:ription)?$/i,
+      /^item[_\s-]*desc(?:ription)?$/i,
+      /^description$/i,
+      /^item[_\s-]*name$/i,
+      /^desc$/i,
+    ],
+    /desc|name|product|title/i,
+  );
+  if (descIdx === -1 && headers.length > 1 && codeIdx !== 1) {
+    descIdx = 1;
+  }
+
+  const prodClassIdx = findHeaderIndex(
+    headers,
+    [
+      /^prod[_\s-]*class[_\s-]*code$/i,
+      /^prod[_\s-]*class$/i,
+      /^product[_\s-]*class[_\s-]*code$/i,
+      /^product[_\s-]*class$/i,
+      /^class[_\s-]*code$/i,
+    ],
+    /prod.*class/i,
+  );
+
+  const uomIdx = findHeaderIndex(
+    headers,
+    [
+      /^smallest[_\s-]*uom$/i,
+      /^base[_\s-]*uom$/i,
+      /^uom$/i,
+      /^unit[_\s-]*of[_\s-]*measure$/i,
+    ],
+    /\buom\b/i,
+  );
 
   const parsed: SkuItem[] = [];
   const seen = new Set<string>();
 
-  for (const row of jsonRows) {
-    const rawCode = String(row[codeKey] ?? '').trim().toUpperCase();
+  for (let i = 1; i < rows.length; i += 1) {
+    const row = rows[i];
+    if (!row || row.length === 0) continue;
+
+    const rawCode = String(row[codeIdx] ?? '').trim().toUpperCase();
     if (!rawCode || seen.has(rawCode)) continue;
     seen.add(rawCode);
-    const rawDesc = descKey ? String(row[descKey] ?? '').trim() : '';
+
+    const rawDesc = descIdx >= 0 ? String(row[descIdx] ?? '').trim() : '';
+    const description = rawDesc || rawCode;
+    const prodClass =
+      prodClassIdx >= 0 ? String(row[prodClassIdx] ?? '').trim() : '';
+    const uom = uomIdx >= 0 ? String(row[uomIdx] ?? '').trim().toUpperCase() : '';
+
     parsed.push({
       code: rawCode,
-      description: rawDesc,
+      description,
+      prodClass: prodClass || undefined,
+      uom: uom || undefined,
       source: 'imported',
     });
   }
 
   if (parsed.length === 0) {
     throw new Error(
-      'Could not extract valid SKU codes. Ensure columns include Item Code and Item Description.',
+      'Could not extract valid SKU codes. Ensure columns include SKU Code / Item Code and SKU Desc / Description.',
     );
   }
 

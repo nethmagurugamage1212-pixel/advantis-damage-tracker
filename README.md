@@ -15,7 +15,7 @@ Designed specifically for **zero-credential enterprise handover**: no personal G
   - Apple-inspired Liquid Glass UI with persistent **Light / Dark Mode** toggle and a glanceable **Operations Mini-Dashboard** (Today's Damaged Units, Production vs. Handling % split bar, Top Affected SKU today, Offline Vault queue).
 - **Floor Supervisor Damage Entry Form**
   - **Date:** Defaults to `Asia/Colombo` today, editable via date picker.
-  - **Item / SKU Code:** Uppercase autocomplete input pre-seeded with `AM 549 89` (`Dettol 4L`), plus custom SKU entry and `.xlsx` SKU Master import.
+  - **Item / SKU Code:** Fast in-memory autocomplete supporting 5,800+ Infor WMS SKUs (`SKU Code`, `SKU Desc`, `Prod Class Code`, `Smallest UOM`) with top-15 instant filtering, `Prod Class · UOM` badges, and automatic saving of custom logged SKUs.
   - **Item Description:** Auto-fills for known SKUs or accepts custom edits.
   - **Damaged Quantity:** Large mobile-first `-` / `+` stepper + numeric input (minimum `1`).
   - **Issue Type (Required):** High-contrast toggle cards for `Production Issue` (Factory Claim) vs `Handling / Warehouse Issue`.
@@ -28,7 +28,7 @@ Designed specifically for **zero-credential enterprise handover**: no personal G
   - Native `.xlsx` export via SheetJS (`xlsx`) filtered by Date Range and Issue Type (`All Issues`, `Production Issue Only - Factory Claim`, `Handling Issue Only`) with columns:
     `Date`, `Item Code`, `Item Description`, `Damaged Quantity`, `Issue Type`, `Verified By`, `Remarks`.
   - Print / PDF Summary view via browser print (`window.print()`).
-  - `Import SKU Master (.xlsx)` button to load company SKU catalogs into `localStorage`.
+  - `Upload Item List (.xlsx)` button to import Infor WMS (`SKU.xlsx`) or standard SKU catalogs into compact `localStorage` (< 500 KB for 5,800+ rows).
 - **Real-Time Multi-Device Sync & Offline Auto-Flush**
   - Automatic 10-second background polling whenever the browser tab is active (`document.visibilityState === 'visible'`), silently merging entries from other floor supervisors without resetting active form inputs.
   - Instant offline queue auto-flush when connectivity returns (`online` event) and on every poll cycle.

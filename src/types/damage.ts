@@ -20,6 +20,8 @@ export interface DamageRecord {
 export interface SkuItem {
   code: string;
   description: string;
+  prodClass?: string;
+  uom?: string;
   source?: 'default' | 'imported';
 }
 

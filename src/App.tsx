@@ -27,6 +27,7 @@ import {
   loadLocalRecords,
   loadSkuMaster,
   loadSupervisors,
+  rememberLoggedSku,
   saveImportedSkus,
   saveLastEntryTemplate,
   saveLastSyncTime,
@@ -371,6 +372,12 @@ export function App() {
 
     const updatedSupervisors = addSupervisorName(entry.Verified_By);
     setSupervisors(updatedSupervisors);
+
+    const updatedSkus = rememberLoggedSku(
+      entry.Item_Code,
+      entry.Item_Description,
+    );
+    setSkuMaster(updatedSkus);
 
     const template: LastEntryTemplate = {
       Item_Code: entry.Item_Code,

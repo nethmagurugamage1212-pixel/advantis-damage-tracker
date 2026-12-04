@@ -116,20 +116,51 @@ export function saveAdminPin(newPin: string): void {
   }
 }
 
+type CompactSkuTuple = [string, string] | [string, string, string] | [string, string, string, string];
+
+function unpackSkuEntry(raw: unknown): SkuItem | null {
+  if (Array.isArray(raw)) {
+    const code = String(raw[0] ?? '').trim().toUpperCase();
+    if (!code) return null;
+    const desc = String(raw[1] ?? '').trim() || code;
+    const prodClass = raw[2] ? String(raw[2]).trim() : undefined;
+    const uom = raw[3] ? String(raw[3]).trim() : undefined;
+    return { code, description: desc, prodClass, uom, source: 'imported' };
+  }
+  if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    const code = String(obj.code ?? '').trim().toUpperCase();
+    if (!code) return null;
+    const desc = String(obj.description ?? '').trim() || code;
+    const prodClass = obj.prodClass ? String(obj.prodClass).trim() : undefined;
+    const uom = obj.uom ? String(obj.uom).trim() : undefined;
+    return { code, description: desc, prodClass, uom, source: 'imported' };
+  }
+  return null;
+}
+
+function packSkuList(items: SkuItem[]): CompactSkuTuple[] {
+  return items.map((item) => {
+    const code = item.code.trim().toUpperCase();
+    const desc = item.description.trim() || code;
+    const p = item.prodClass?.trim() || '';
+    const u = item.uom?.trim() || '';
+    if (u) return [code, desc, p, u];
+    if (p) return [code, desc, p];
+    return [code, desc];
+  });
+}
+
 export function loadSkuMaster(): SkuItem[] {
-  const stored = safeReadJson<SkuItem[]>(KEYS.SKU_MASTER, []);
+  const stored = safeReadJson<unknown[]>(KEYS.SKU_MASTER, []);
   const map = new Map<string, SkuItem>();
   for (const item of DEFAULT_SKUS) {
     map.set(item.code.toUpperCase(), { ...item, code: item.code.toUpperCase() });
   }
-  for (const item of stored) {
-    const code = String(item.code || '').trim().toUpperCase();
-    if (!code) continue;
-    map.set(code, {
-      code,
-      description: String(item.description || '').trim(),
-      source: item.source || 'imported',
-    });
+  for (const raw of stored) {
+    const unpacked = unpackSkuEntry(raw);
+    if (!unpacked) continue;
+    map.set(unpacked.code, unpacked);
   }
   return Array.from(map.values());
 }
@@ -145,13 +176,30 @@ export function saveImportedSkus(items: SkuItem[]): SkuItem[] {
     if (!code) continue;
     map.set(code, {
       code,
-      description: item.description.trim(),
+      description: item.description.trim() || code,
+      prodClass: item.prodClass?.trim() || undefined,
+      uom: item.uom?.trim() || undefined,
       source: 'imported',
     });
   }
-  const customOnly = Array.from(map.values()).filter((i) => i.source === 'imported');
-  safeWriteJson(KEYS.SKU_MASTER, customOnly);
-  return Array.from(map.values());
+  const merged = Array.from(map.values());
+  safeWriteJson(KEYS.SKU_MASTER, packSkuList(merged));
+  return merged;
+}
+
+export function rememberLoggedSku(code: string, description: string): SkuItem[] {
+  const cleanCode = code.trim().toUpperCase();
+  if (!cleanCode) return loadSkuMaster();
+  const existing = loadSkuMaster();
+  const found = existing.find((s) => s.code === cleanCode);
+  if (found) return existing;
+  return saveImportedSkus([
+    {
+      code: cleanCode,
+      description: description.trim() || cleanCode,
+      source: 'imported',
+    },
+  ]);
 }
 
 /**

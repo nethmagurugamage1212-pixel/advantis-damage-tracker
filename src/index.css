@@ -994,6 +994,15 @@ body {
   outline: none;
 }
 
+.autocomplete-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
 .autocomplete-desc {
   color: var(--text-secondary);
   font-size: 0.82rem;
@@ -1001,6 +1010,21 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.uom-meta-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: rgba(14, 165, 233, 0.14);
+  border: 1px solid rgba(14, 165, 233, 0.28);
+  color: var(--accent-sky-text);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Stepper */

@@ -57,17 +57,46 @@ export function DamageEntryForm({
     return map;
   }, [skuMaster]);
 
+  const skuSearchIndex = useMemo(
+    () =>
+      skuMaster.map((sku) => ({
+        sku,
+        codeLower: sku.code.toLowerCase(),
+        descLower: sku.description.toLowerCase(),
+      })),
+    [skuMaster],
+  );
+
   const filteredSuggestions = useMemo(() => {
+    const MAX_MATCHES = 15;
     const q = itemCode.trim().toLowerCase();
-    if (!q) return skuMaster.slice(0, 8);
-    return skuMaster
-      .filter(
-        (s) =>
-          s.code.toLowerCase().includes(q) ||
-          s.description.toLowerCase().includes(q),
-      )
-      .slice(0, 10);
-  }, [itemCode, skuMaster]);
+    if (!q) return skuMaster.slice(0, MAX_MATCHES);
+
+    const prefixMatches: SkuItem[] = [];
+    const substringMatches: SkuItem[] = [];
+
+    for (let i = 0; i < skuSearchIndex.length; i += 1) {
+      const entry = skuSearchIndex[i];
+      if (entry.codeLower.startsWith(q)) {
+        prefixMatches.push(entry.sku);
+        if (prefixMatches.length >= MAX_MATCHES) break;
+      } else if (
+        entry.codeLower.includes(q) ||
+        entry.descLower.includes(q)
+      ) {
+        if (prefixMatches.length + substringMatches.length < MAX_MATCHES) {
+          substringMatches.push(entry.sku);
+        }
+      }
+    }
+
+    return [...prefixMatches, ...substringMatches].slice(0, MAX_MATCHES);
+  }, [itemCode, skuMaster, skuSearchIndex]);
+
+  const matchedSku = useMemo(
+    () => skuMap.get(itemCode.trim().toUpperCase()) ?? null,
+    [skuMap, itemCode],
+  );
 
   const handleCodeChange = (rawVal: string) => {
     const upper = rawVal.toUpperCase();
@@ -240,29 +269,40 @@ export function DamageEntryForm({
                 role="listbox"
                 aria-label="Item Suggestions"
               >
-                {filteredSuggestions.map((sku) => (
-                  <button
-                    key={sku.code}
-                    type="button"
-                    className="autocomplete-item"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      handleSelectSku(sku);
-                    }}
-                  >
-                    <span
-                      className="mono"
-                      style={{
-                        fontWeight: 700,
-                        color: 'var(--accent-sky-text)',
-                        fontSize: '0.86rem',
+                {filteredSuggestions.map((sku) => {
+                  const metaBadge = [sku.prodClass, sku.uom]
+                    .filter(Boolean)
+                    .join(' · ');
+                  return (
+                    <button
+                      key={sku.code}
+                      type="button"
+                      className="autocomplete-item"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSelectSku(sku);
                       }}
                     >
-                      {sku.code}
-                    </span>
-                    <span className="autocomplete-desc">{sku.description}</span>
-                  </button>
-                ))}
+                      <span
+                        className="mono"
+                        style={{
+                          fontWeight: 700,
+                          color: 'var(--accent-sky-text)',
+                          fontSize: '0.84rem',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {sku.code}
+                      </span>
+                      <span className="autocomplete-right">
+                        <span className="autocomplete-desc">{sku.description}</span>
+                        {metaBadge && (
+                          <span className="uom-meta-badge mono">{metaBadge}</span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -270,13 +310,21 @@ export function DamageEntryForm({
           <div>
             <label className="field-label" htmlFor="entry-desc">
               <span>Item Name</span>
-              <span className="field-hint">Auto-fills</span>
+              {matchedSku && (matchedSku.prodClass || matchedSku.uom) ? (
+                <span className="uom-meta-badge mono">
+                  {[matchedSku.prodClass, matchedSku.uom]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              ) : (
+                <span className="field-hint">Auto-fills</span>
+              )}
             </label>
             <input
               id="entry-desc"
               type="text"
               className="field-input"
-              placeholder="e.g. Dettol 4L"
+              placeholder="Item description (auto-fills)"
               value={itemDescription}
               onChange={(e) => {
                 setItemDescription(e.target.value);
