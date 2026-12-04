@@ -141,7 +141,25 @@ export async function parseSkuMasterFile(file: File): Promise<SkuItem[]> {
     throw new Error('No data rows found in the first worksheet.');
   }
 
-  const headers = rows[0].map((h) => String(h ?? '').trim());
+  let headerRowIdx = 0;
+  const maxProbe = Math.min(rows.length, 10);
+  for (let r = 0; r < maxProbe; r += 1) {
+    const candidate = rows[r]?.map((h) => String(h ?? '').trim()) ?? [];
+    const hasCode = candidate.some((h) =>
+      /^(sku[_\s-]*code|item[_\s-]*code|code|sku)$/i.test(h),
+    );
+    const hasDesc = candidate.some((h) =>
+      /^(sku[_\s-]*desc(?:ription)?|item[_\s-]*desc(?:ription)?|description|desc)$/i.test(
+        h,
+      ),
+    );
+    if (hasCode && hasDesc) {
+      headerRowIdx = r;
+      break;
+    }
+  }
+
+  const headers = rows[headerRowIdx].map((h) => String(h ?? '').trim());
 
   let codeIdx = findHeaderIndex(
     headers,
@@ -198,7 +216,7 @@ export async function parseSkuMasterFile(file: File): Promise<SkuItem[]> {
   const parsed: SkuItem[] = [];
   const seen = new Set<string>();
 
-  for (let i = 1; i < rows.length; i += 1) {
+  for (let i = headerRowIdx + 1; i < rows.length; i += 1) {
     const row = rows[i];
     if (!row || row.length === 0) continue;
 

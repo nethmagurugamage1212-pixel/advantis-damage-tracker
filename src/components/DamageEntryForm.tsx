@@ -84,7 +84,7 @@ export function DamageEntryForm({
         entry.codeLower.includes(q) ||
         entry.descLower.includes(q)
       ) {
-        if (prefixMatches.length + substringMatches.length < MAX_MATCHES) {
+        if (substringMatches.length < MAX_MATCHES) {
           substringMatches.push(entry.sku);
         }
       }
