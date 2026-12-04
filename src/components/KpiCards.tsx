@@ -38,10 +38,10 @@ export function KpiCards({ records, windowLabel }: KpiCardsProps) {
   const todayUnits = todayRows.reduce((sum, r) => sum + Number(r.Quantity || 0), 0);
 
   return (
-    <section className="kpi-grid no-print" aria-label="Damage Summary KPIs">
+    <section className="kpi-grid no-print" aria-label="Totals Summary">
       <div className="glass-card kpi-card">
         <div className="kpi-top">
-          <span className="kpi-label">Total Damaged Units</span>
+          <span className="kpi-label">Total Damaged</span>
           <div
             className="kpi-icon"
             style={{ background: 'rgba(14, 165, 233, 0.14)', color: 'var(--accent-sky)' }}
@@ -57,7 +57,7 @@ export function KpiCards({ records, windowLabel }: KpiCardsProps) {
 
       <div className="glass-card kpi-card">
         <div className="kpi-top">
-          <span className="kpi-label">Production Issues</span>
+          <span className="kpi-label">Factory Defect</span>
           <div
             className="kpi-icon"
             style={{ background: 'rgba(244, 63, 94, 0.14)', color: 'var(--prod-text)' }}
@@ -73,7 +73,7 @@ export function KpiCards({ records, windowLabel }: KpiCardsProps) {
 
       <div className="glass-card kpi-card">
         <div className="kpi-top">
-          <span className="kpi-label">Handling Issues</span>
+          <span className="kpi-label">Warehouse Damage</span>
           <div
             className="kpi-icon"
             style={{ background: 'rgba(245, 158, 11, 0.14)', color: 'var(--hand-text)' }}
@@ -83,13 +83,13 @@ export function KpiCards({ records, windowLabel }: KpiCardsProps) {
         </div>
         <div className="kpi-value tabular">{handlingUnits.toLocaleString()}</div>
         <div className="kpi-meta">
-          {handlingRows.length} entries • Warehouse MHE
+          {handlingRows.length} entries • Drop / Forklift
         </div>
       </div>
 
       <div className="glass-card kpi-card">
         <div className="kpi-top">
-          <span className="kpi-label">Today&apos;s Entries</span>
+          <span className="kpi-label">Logged Today</span>
           <div
             className="kpi-icon"
             style={{ background: 'rgba(16, 185, 129, 0.14)', color: 'var(--emerald-text)' }}
@@ -99,7 +99,7 @@ export function KpiCards({ records, windowLabel }: KpiCardsProps) {
         </div>
         <div className="kpi-value tabular">{todayRows.length}</div>
         <div className="kpi-meta">
-          {todayUnits.toLocaleString()} units ({todayStr})
+          {todayUnits.toLocaleString()} pcs ({todayStr})
         </div>
       </div>
     </section>

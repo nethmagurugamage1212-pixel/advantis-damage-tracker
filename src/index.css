@@ -766,19 +766,92 @@ body {
   color: var(--text-muted);
 }
 
-/* Main workspace grid (iPhone, iPad split-screen, and Desktop) */
+/* Main workspace grid (Mobile-first puts Entry Form right at the top!) */
+.topbar {
+  order: 1;
+}
+
+.install-banner {
+  order: 2;
+}
+
 .workspace-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 18px;
-  align-items: start;
+  display: contents;
+}
+
+.entry-form-card {
+  order: 3;
+}
+
+.mini-dashboard {
+  order: 4;
+}
+
+.kpi-grid {
+  order: 5;
+}
+
+.history-card {
+  order: 6;
 }
 
 @media (min-width: 1060px) {
-  .workspace-grid {
-    grid-template-columns: 430px minmax(0, 1fr);
-    gap: 22px;
+  .topbar,
+  .install-banner,
+  .mini-dashboard,
+  .kpi-grid,
+  .entry-form-card,
+  .history-card {
+    order: 0;
   }
+
+  .workspace-grid {
+    display: grid;
+    grid-template-columns: 445px minmax(0, 1fr);
+    gap: 22px;
+    align-items: start;
+  }
+}
+
+.step-box {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+
+.step-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #ffffff;
+  background: linear-gradient(135deg, #2563eb, #0ea5e9);
+  flex-shrink: 0;
+}
+
+.qty-btn-lg {
+  width: 58px;
+  min-height: 54px;
+}
+
+.qty-quick-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
 }
 
 .panel-card {

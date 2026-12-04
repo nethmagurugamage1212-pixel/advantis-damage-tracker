@@ -57,9 +57,9 @@ export function TopBar({
         <div style={{ minWidth: 0 }}>
           <h1 className="brand-title">Advantis Warehouse Damage Tracker</h1>
           <div className="brand-subtitle">
-            <span>Advantis 3PL • Siyambalape Hub</span>
+            <span>Advantis 3PL • Siyambalape</span>
             <span className="brand-tag">
-              {isConnected ? 'Live 10s Sync' : 'Offline-First PWA'}
+              {isConnected ? 'Auto-Sync On' : 'Works Offline'}
             </span>
           </div>
         </div>
@@ -70,18 +70,18 @@ export function TopBar({
           className={`status-pill ${showLiveBadge ? 'connected' : 'offline'}`}
           title={
             isConnected
-              ? `Configured via ${sheetConfig.source === 'env' ? 'Environment Variables' : 'IT Handover Setup'}`
-              : 'No Google Sheet connected; saving safely to offline cache'
+              ? `Configured via ${sheetConfig.source === 'env' ? 'Environment Variables' : 'IT Setup'}`
+              : 'Saving safely on this device until IT Setup connects a Google Sheet'
           }
         >
           <span className="pulse-dot" />
           {showLiveBadge ? <Cloud size={14} /> : <CloudOff size={14} />}
           <span>
             {!isConnected
-              ? 'Local Offline Mode'
+              ? 'Saved on Device'
               : !isOnline
-                ? 'Offline (Cached)'
-                : 'Connected to Company Sheet'}
+                ? 'No Wi-Fi (Saved)'
+                : 'Connected to Sheet'}
           </span>
           {isConnected && lastSyncIso && (
             <span className="mono status-sync-time">
@@ -89,7 +89,7 @@ export function TopBar({
             </span>
           )}
           {pendingCount > 0 && (
-            <span className="status-pending-chip">{pendingCount} pending</span>
+            <span className="status-pending-chip">{pendingCount} waiting</span>
           )}
         </div>
 
@@ -109,7 +109,7 @@ export function TopBar({
               type="button"
               className="btn btn-secondary"
               onClick={onOpenInstallBanner}
-              title="Install Advantis Siyambalape Hub App"
+              title="Install Advantis App"
             >
               <Download size={15} />
               <span>Install</span>
@@ -137,7 +137,7 @@ export function TopBar({
             onClick={onOpenSetup}
           >
             {isConnected ? <ShieldCheck size={15} /> : <Database size={15} />}
-            <span>Handover Setup</span>
+            <span>IT Setup</span>
           </button>
         </div>
       </div>

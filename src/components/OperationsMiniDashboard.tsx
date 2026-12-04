@@ -63,17 +63,17 @@ export function OperationsMiniDashboard({
   return (
     <section
       className="glass-card mini-dashboard no-print"
-      aria-label="Operations Mini-Dashboard"
+      aria-label="Today's Quick Summary"
     >
       <div className="mini-stat">
         <div className="mini-stat-label">
           <Activity size={13} color="#0ea5e9" />
-          <span>Today&apos;s Units</span>
+          <span>Damaged Today</span>
         </div>
         <div className="mini-stat-inline">
           <span className="mini-stat-value tabular">{todayUnits.toLocaleString()}</span>
           <span className="mini-stat-sub">
-            {todayRows.length} log{todayRows.length === 1 ? '' : 's'}
+            {todayRows.length} item{todayRows.length === 1 ? '' : 's'}
           </span>
         </div>
       </div>
@@ -81,11 +81,11 @@ export function OperationsMiniDashboard({
       <div className="mini-stat">
         <div className="mini-stat-label">
           <PieChart size={13} color="#f43f5e" />
-          <span>Prod vs. Handling {todayUnits > 0 ? 'Today' : 'Split'}</span>
+          <span>Factory vs. Warehouse</span>
         </div>
         <div className="split-bar-labels tabular">
-          <span style={{ color: 'var(--prod-text)' }}>Prod {prodPct}%</span>
-          <span style={{ color: 'var(--hand-text)' }}>Handling {handlingPct}%</span>
+          <span style={{ color: 'var(--prod-text)' }}>Factory {prodPct}%</span>
+          <span style={{ color: 'var(--hand-text)' }}>Warehouse {handlingPct}%</span>
         </div>
         <div className="split-bar-track" aria-hidden="true">
           <div
@@ -108,16 +108,14 @@ export function OperationsMiniDashboard({
       <div className="mini-stat">
         <div className="mini-stat-label">
           <Flame size={13} color="#f59e0b" />
-          <span>Top Affected SKU</span>
+          <span>Most Damaged Today</span>
         </div>
         {topSku ? (
           <div className="mini-stat-inline">
             <span className="mini-stat-value mono" style={{ fontSize: '0.96rem' }}>
               {topSku.code}
             </span>
-            <span className="mini-stat-sub">
-              {topSku.qty} units
-            </span>
+            <span className="mini-stat-sub">{topSku.qty} pcs</span>
           </div>
         ) : (
           <div className="mini-stat-inline">
@@ -135,7 +133,7 @@ export function OperationsMiniDashboard({
           ) : (
             <PackageCheck size={13} color="#10b981" />
           )}
-          <span>Offline Vault</span>
+          <span>Waiting to Sync</span>
         </div>
         <div className="mini-stat-inline">
           <span

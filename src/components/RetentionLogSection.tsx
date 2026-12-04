@@ -37,9 +37,9 @@ interface RetentionLogSectionProps {
 }
 
 const RETENTION_TABS: Array<{ key: RetentionWindow; label: string }> = [
-  { key: '7d', label: 'Last 7 Days' },
-  { key: '30d', label: 'Last 30 Days' },
-  { key: '60d', label: 'Last 60 Days (Active)' },
+  { key: '7d', label: '7 Days' },
+  { key: '30d', label: '30 Days' },
+  { key: '60d', label: '60 Days' },
   { key: 'all', label: 'All' },
 ];
 
@@ -79,15 +79,18 @@ export function RetentionLogSection({
   };
 
   return (
-    <section className="glass-card panel-card no-print" aria-label="60-Day Retention Log and Export">
+    <section
+      className="glass-card panel-card history-card no-print"
+      aria-label="Saved Damage History and Export"
+    >
       <div className="section-header" style={{ flexWrap: 'wrap' }}>
         <div>
           <h2 className="section-title">
             <History size={20} color="#38bdf8" />
-            <span>60-Day Retention Log &amp; Factory Claim Export</span>
+            <span>Saved Damage History &amp; Excel</span>
           </h2>
           <p className="section-desc">
-            Filter active damage logs, import SKU master sheets, and export claim-ready Excel files
+            Search past entries or download an Excel report for claims
           </p>
         </div>
 
@@ -107,7 +110,7 @@ export function RetentionLogSection({
           >
             <Upload size={16} />
             <span>
-              {importingSku ? 'Importing...' : 'Import SKU Master (.xlsx)'}
+              {importingSku ? 'Loading...' : 'Upload Item List (.xlsx)'}
             </span>
           </button>
         </div>
@@ -154,8 +157,8 @@ export function RetentionLogSection({
           <input
             type="search"
             className="field-input"
-            style={{ paddingLeft: '38px', minHeight: '42px' }}
-            placeholder="Search Item Code, Description or Supervisor..."
+            style={{ paddingLeft: '38px', minHeight: '44px' }}
+            placeholder="Search item code, name, or person..."
             value={searchQuery}
             onChange={(e) => onChangeSearch(e.target.value)}
             aria-label="Search logs by item code or supervisor"
@@ -185,10 +188,10 @@ export function RetentionLogSection({
             }}
           >
             <FileSpreadsheet size={16} color="#10b981" />
-            <span>Factory Report &amp; Claim Export</span>
+            <span>Download Excel Report</span>
           </span>
           <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-            Matches {exportPreviewCount} entries ({exportPreviewUnits.toLocaleString()} units)
+            {exportPreviewCount} items ({exportPreviewUnits.toLocaleString()} pcs)
           </span>
         </div>
 
@@ -243,7 +246,7 @@ export function RetentionLogSection({
 
         <div className="export-actions">
           <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-            Columns: Date, Item Code, Item Description, Damaged Quantity, Issue Type, Verified By, Remarks
+            Ready for factory claims &amp; warehouse audits
           </span>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <button
@@ -253,7 +256,7 @@ export function RetentionLogSection({
               disabled={exportPreviewCount === 0}
             >
               <Printer size={16} />
-              <span>Print / PDF Summary</span>
+              <span>Print</span>
             </button>
             <button
               type="button"
@@ -262,7 +265,7 @@ export function RetentionLogSection({
               disabled={exportPreviewCount === 0}
             >
               <FileSpreadsheet size={16} />
-              <span>Export .xlsx</span>
+              <span>Download Excel</span>
             </button>
           </div>
         </div>
@@ -273,16 +276,16 @@ export function RetentionLogSection({
         <div
           className="glass-subcard"
           style={{
-            padding: '36px 20px',
+            padding: '32px 18px',
             textAlign: 'center',
             color: 'var(--text-muted)',
           }}
         >
           <p style={{ margin: 0, fontWeight: 600, color: 'var(--text-primary)' }}>
-            No damage entries match the selected retention window or search filter.
+            No damaged items saved yet.
           </p>
           <p style={{ margin: '6px 0 0', fontSize: '0.84rem' }}>
-            Use the Floor Damage Entry form to log a new item, or click Sync Now if connected to a Company Sheet.
+            Use Steps 1 to 4 to save a damaged item.
           </p>
         </div>
       ) : (

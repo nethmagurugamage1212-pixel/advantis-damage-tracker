@@ -69,6 +69,8 @@ export function DamageEntryForm({
       .slice(0, 10);
   }, [itemCode, skuMaster]);
 
+  const quickSkus = useMemo(() => skuMaster.slice(0, 4), [skuMaster]);
+
   const handleCodeChange = (rawVal: string) => {
     const upper = rawVal.toUpperCase();
     setItemCode(upper);
@@ -125,21 +127,19 @@ export function DamageEntryForm({
     const cleanSupervisor = verifiedBy.trim();
 
     if (!date) {
-      setFormError('Please select a valid Date.');
+      setFormError('Please pick a date.');
       return;
     }
     if (!cleanCode) {
-      setFormError('Item / SKU Code is required.');
+      setFormError('Step 1: Please enter or tap an Item Code.');
       return;
     }
     if (!issueType) {
-      setFormError(
-        'Please select an Issue Type (Production Issue or Handling / Warehouse Issue).',
-      );
+      setFormError('Step 3: Please tap Factory Defect or Warehouse / Drop.');
       return;
     }
     if (!cleanSupervisor) {
-      setFormError('Verified By (Supervisor Name) is required.');
+      setFormError('Step 4: Please enter your name.');
       return;
     }
 
@@ -153,7 +153,6 @@ export function DamageEntryForm({
       Remarks: remarks.trim(),
     });
 
-    // Reset item-specific fields while remembering supervisor & date for rapid floor entry
     setItemCode('');
     setItemDescription('');
     setDescriptionTouched(false);
@@ -165,39 +164,38 @@ export function DamageEntryForm({
 
   return (
     <section
-      className="glass-card panel-card no-print"
-      aria-label="Floor Supervisor Damage Entry"
+      className="glass-card panel-card entry-form-card no-print"
+      aria-label="Log Damaged Item"
     >
       <div className="section-header" style={{ flexWrap: 'wrap' }}>
         <div>
           <h2 className="section-title">
             <ClipboardPlus size={20} color="#38bdf8" />
-            <span>Floor Damage Entry</span>
+            <span>Log Damaged Item</span>
           </h2>
           <p className="section-desc">
-            Log damaged stock in real time • Asia/Colombo
+            Easy 4-step entry • Saves even without Wi-Fi
           </p>
         </div>
         <span className="mono sku-count-pill">
-          {skuMaster.length} SKU{skuMaster.length === 1 ? '' : 's'} ready
+          {skuMaster.length} Item{skuMaster.length === 1 ? '' : 's'}
         </span>
       </div>
 
-      {/* Smart Floor Actions: Duplicate Last Entry + Offline Vault Counter */}
       {(lastEntryTemplate || pendingCount > 0) && (
         <div className="smart-floor-bar">
           {lastEntryTemplate && (
             <button
               type="button"
               className="btn btn-secondary"
-              style={{ minHeight: '44px', flex: '1 1 auto', fontSize: '0.82rem' }}
+              style={{ minHeight: '46px', flex: '1 1 auto', fontSize: '0.84rem' }}
               onClick={handleRepeatLastEntry}
             >
               <CopyPlus size={16} color="#38bdf8" />
               <span>
                 {repeatedNotice
-                  ? `Loaded ${lastEntryTemplate.Item_Code}!`
-                  : `Duplicate / Repeat Last (${lastEntryTemplate.Item_Code})`}
+                  ? `Filled ${lastEntryTemplate.Item_Code}!`
+                  : `Repeat Last (${lastEntryTemplate.Item_Code})`}
               </span>
             </button>
           )}
@@ -205,144 +203,172 @@ export function DamageEntryForm({
           {pendingCount > 0 && (
             <div className="offline-vault-pill" role="status">
               <CloudOff size={15} />
-              <span>
-                {pendingCount} Saved Offline — Will Auto-Sync
-              </span>
+              <span>{pendingCount} Waiting to Sync</span>
             </div>
           )}
         </div>
       )}
 
       <form className="form-stack" onSubmit={handleSubmit} noValidate>
-        <div className="form-row-2">
-          <div>
-            <label className="field-label" htmlFor="entry-date">
-              <span>Date (Asia/Colombo)</span>
-            </label>
-            <input
-              id="entry-date"
-              type="date"
-              className="field-input"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              required
-            />
+        {/* STEP 1: PICK ITEM */}
+        <div className="step-box glass-subcard">
+          <div className="step-heading">
+            <span className="step-badge">1</span>
+            <span>Pick or Type Item</span>
           </div>
 
-          <div>
-            <label className="field-label" htmlFor="entry-qty">
-              <span>Damaged Quantity</span>
-              <span className="field-hint">Min 1</span>
-            </label>
-            <div className="qty-stepper">
-              <button
-                type="button"
-                className="qty-btn"
-                aria-label="Decrease quantity"
-                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                disabled={quantity <= 1}
-              >
-                <Minus size={18} />
-              </button>
-              <input
-                id="entry-qty"
-                type="number"
-                min={1}
-                step={1}
-                inputMode="numeric"
-                className="field-input qty-input"
-                value={quantity}
-                onChange={(e) => handleQuantityChange(e.target.value)}
-              />
-              <button
-                type="button"
-                className="qty-btn"
-                aria-label="Increase quantity"
-                onClick={() => setQuantity((q) => q + 1)}
-              >
-                <Plus size={18} />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="autocomplete-wrap">
-          <label className="field-label" htmlFor="entry-sku">
-            <span>Item / SKU Code *</span>
-            <span className="field-hint">Type or select</span>
-          </label>
-          <input
-            id="entry-sku"
-            type="text"
-            className="field-input mono"
-            placeholder="e.g. AM 549 89"
-            value={itemCode}
-            onChange={(e) => handleCodeChange(e.target.value)}
-            onFocus={() => setShowSuggestions(true)}
-            onBlur={() => {
-              setTimeout(() => setShowSuggestions(false), 180);
-            }}
-            autoComplete="off"
-            required
-          />
-
-          {showSuggestions && filteredSuggestions.length > 0 && (
-            <div
-              className="autocomplete-list"
-              role="listbox"
-              aria-label="SKU Suggestions"
-            >
-              {filteredSuggestions.map((sku) => (
+          {quickSkus.length > 0 && (
+            <div className="chip-row" aria-label="Quick tap items">
+              {quickSkus.map((sku) => (
                 <button
                   key={sku.code}
                   type="button"
-                  className="autocomplete-item"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    handleSelectSku(sku);
-                  }}
+                  className={`chip-btn ${
+                    itemCode.trim().toUpperCase() === sku.code ? 'active' : ''
+                  }`}
+                  onClick={() => handleSelectSku(sku)}
                 >
-                  <span
-                    className="mono"
-                    style={{
-                      fontWeight: 700,
-                      color: 'var(--accent-sky-text)',
-                      fontSize: '0.86rem',
-                    }}
-                  >
+                  <span className="mono" style={{ fontWeight: 700 }}>
                     {sku.code}
                   </span>
-                  <span className="autocomplete-desc">{sku.description}</span>
+                  {sku.description ? ` • ${sku.description}` : ''}
                 </button>
               ))}
             </div>
           )}
+
+          <div className="autocomplete-wrap" style={{ marginBottom: '10px' }}>
+            <label className="field-label" htmlFor="entry-sku">
+              <span>Item Code *</span>
+            </label>
+            <input
+              id="entry-sku"
+              type="text"
+              className="field-input mono"
+              placeholder="Tap above or type code (e.g. AM 549 89)"
+              value={itemCode}
+              onChange={(e) => handleCodeChange(e.target.value)}
+              onFocus={() => setShowSuggestions(true)}
+              onBlur={() => {
+                setTimeout(() => setShowSuggestions(false), 180);
+              }}
+              autoComplete="off"
+              required
+            />
+
+            {showSuggestions && filteredSuggestions.length > 0 && (
+              <div
+                className="autocomplete-list"
+                role="listbox"
+                aria-label="Item Suggestions"
+              >
+                {filteredSuggestions.map((sku) => (
+                  <button
+                    key={sku.code}
+                    type="button"
+                    className="autocomplete-item"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      handleSelectSku(sku);
+                    }}
+                  >
+                    <span
+                      className="mono"
+                      style={{
+                        fontWeight: 700,
+                        color: 'var(--accent-sky-text)',
+                        fontSize: '0.86rem',
+                      }}
+                    >
+                      {sku.code}
+                    </span>
+                    <span className="autocomplete-desc">{sku.description}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="field-label" htmlFor="entry-desc">
+              <span>Item Name</span>
+              <span className="field-hint">Auto-fills</span>
+            </label>
+            <input
+              id="entry-desc"
+              type="text"
+              className="field-input"
+              placeholder="e.g. Dettol 4L"
+              value={itemDescription}
+              onChange={(e) => {
+                setItemDescription(e.target.value);
+                setDescriptionTouched(true);
+              }}
+            />
+          </div>
         </div>
 
-        <div>
-          <label className="field-label" htmlFor="entry-desc">
-            <span>Item Description</span>
-            <span className="field-hint">Auto-fills or editable</span>
-          </label>
-          <input
-            id="entry-desc"
-            type="text"
-            className="field-input"
-            placeholder="e.g. Dettol 4L"
-            value={itemDescription}
-            onChange={(e) => {
-              setItemDescription(e.target.value);
-              setDescriptionTouched(true);
-            }}
-          />
+        {/* STEP 2: HOW MANY DAMAGED */}
+        <div className="step-box glass-subcard">
+          <div className="step-heading">
+            <span className="step-badge">2</span>
+            <span>How Many Damaged?</span>
+          </div>
+
+          <div className="qty-stepper">
+            <button
+              type="button"
+              className="qty-btn qty-btn-lg"
+              aria-label="Minus 1"
+              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+              disabled={quantity <= 1}
+            >
+              <Minus size={22} />
+            </button>
+            <input
+              id="entry-qty"
+              type="number"
+              min={1}
+              step={1}
+              inputMode="numeric"
+              className="field-input qty-input tabular"
+              style={{ fontSize: '1.3rem', minHeight: '54px' }}
+              value={quantity}
+              onChange={(e) => handleQuantityChange(e.target.value)}
+            />
+            <button
+              type="button"
+              className="qty-btn qty-btn-lg"
+              aria-label="Plus 1"
+              onClick={() => setQuantity((q) => q + 1)}
+            >
+              <Plus size={22} />
+            </button>
+          </div>
+
+          <div className="qty-quick-row">
+            {[1, 5, 10, 20].map((inc) => (
+              <button
+                key={inc}
+                type="button"
+                className="chip-btn"
+                style={{ flex: '1 1 0', justifyContent: 'center' }}
+                onClick={() => setQuantity((q) => q + inc)}
+              >
+                +{inc}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div>
-          <span className="field-label">
-            <span>Issue Type *</span>
-            <span className="field-hint">Required</span>
-          </span>
-          <div className="issue-toggle-grid" role="group" aria-label="Issue Type">
+        {/* STEP 3: WHY IS IT DAMAGED */}
+        <div className="step-box glass-subcard">
+          <div className="step-heading">
+            <span className="step-badge">3</span>
+            <span>Why Is It Damaged? *</span>
+          </div>
+
+          <div className="issue-toggle-grid" role="group" aria-label="Why is it damaged">
             <button
               type="button"
               className={`issue-toggle-btn ${
@@ -354,13 +380,13 @@ export function DamageEntryForm({
               }}
               aria-pressed={issueType === 'Production Issue'}
             >
-              <Factory size={20} color="#fb7185" style={{ flexShrink: 0 }} />
+              <Factory size={22} color="#fb7185" style={{ flexShrink: 0 }} />
               <div>
-                <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
-                  Production Issue
+                <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>
+                  Factory Defect
                 </div>
                 <div className="issue-subtext">
-                  Factory Claim / Seal / Defect
+                  Leaking / Bad seal (Production)
                 </div>
               </div>
             </button>
@@ -376,79 +402,113 @@ export function DamageEntryForm({
               }}
               aria-pressed={issueType === 'Handling / Warehouse Issue'}
             >
-              <Wrench size={20} color="#fbbf24" style={{ flexShrink: 0 }} />
+              <Wrench size={22} color="#fbbf24" style={{ flexShrink: 0 }} />
               <div>
-                <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
-                  Handling / Warehouse Issue
+                <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>
+                  Warehouse / Drop
                 </div>
                 <div className="issue-subtext">
-                  Forklift / Drop / Stacking
+                  Dropped / Forklift / Handling
                 </div>
               </div>
             </button>
           </div>
         </div>
 
-        <div>
-          <label className="field-label" htmlFor="entry-supervisor-input">
-            <span>Verified By (Supervisor Name) *</span>
-            <UserCheck size={14} />
-          </label>
+        {/* STEP 4: YOUR NAME & DATE */}
+        <div className="step-box glass-subcard">
+          <div className="step-heading">
+            <span className="step-badge">4</span>
+            <span>Your Name &amp; Date</span>
+          </div>
 
-          {supervisors.length > 0 && (
-            <div className="chip-row" aria-label="Saved supervisor quick-chips">
-              {supervisors.map((sup) => (
+          <div style={{ marginBottom: '12px' }}>
+            <label className="field-label" htmlFor="entry-supervisor-input">
+              <span>Your Name *</span>
+              <UserCheck size={14} />
+            </label>
+
+            {supervisors.length > 0 && (
+              <div className="chip-row" aria-label="Tap your name">
+                {supervisors.map((sup) => (
+                  <button
+                    key={sup}
+                    type="button"
+                    className={`chip-btn ${verifiedBy === sup ? 'active' : ''}`}
+                    onClick={() => {
+                      setVerifiedBy(sup);
+                      setFormError(null);
+                    }}
+                  >
+                    {sup}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <input
+              id="entry-supervisor-input"
+              type="text"
+              className="field-input"
+              placeholder="Type your name"
+              value={verifiedBy}
+              onChange={(e) => {
+                setVerifiedBy(e.target.value);
+                setFormError(null);
+              }}
+              required
+            />
+          </div>
+
+          <div className="form-row-2">
+            <div>
+              <label className="field-label" htmlFor="entry-date">
+                <span>Date</span>
                 <button
-                  key={sup}
                   type="button"
-                  className={`chip-btn ${verifiedBy === sup ? 'active' : ''}`}
-                  onClick={() => {
-                    setVerifiedBy(sup);
-                    setFormError(null);
+                  onClick={() => setDate(getColomboToday())}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--accent-sky-text)',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: 0,
                   }}
                 >
-                  {sup}
+                  Today
                 </button>
-              ))}
+              </label>
+              <input
+                id="entry-date"
+                type="date"
+                className="field-input"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                required
+              />
             </div>
-          )}
 
-          <input
-            id="entry-supervisor-input"
-            type="text"
-            className="field-input"
-            placeholder="Enter your name (remembered on this device)"
-            value={verifiedBy}
-            onChange={(e) => {
-              setVerifiedBy(e.target.value);
-              setFormError(null);
-            }}
-            required
-          />
-          {supervisors.length === 0 && (
-            <p className="field-helper-note">
-              Names entered on this device (or configured in Handover Setup) appear as quick-chips automatically.
-            </p>
-          )}
-        </div>
-
-        <div>
-          <label className="field-label" htmlFor="entry-remarks">
-            <span>Remarks (Optional)</span>
-          </label>
-          <input
-            id="entry-remarks"
-            type="text"
-            className="field-input"
-            placeholder="Batch #, pallet location, or damage note..."
-            value={remarks}
-            onChange={(e) => setRemarks(e.target.value)}
-          />
+            <div>
+              <label className="field-label" htmlFor="entry-remarks">
+                <span>Short Note (Optional)</span>
+              </label>
+              <input
+                id="entry-remarks"
+                type="text"
+                className="field-input"
+                placeholder="e.g. Pallet 4, leaking"
+                value={remarks}
+                onChange={(e) => setRemarks(e.target.value)}
+              />
+            </div>
+          </div>
         </div>
 
         {formError && (
           <div role="alert" className="form-error-banner">
-            <AlertCircle size={17} style={{ flexShrink: 0 }} />
+            <AlertCircle size={18} style={{ flexShrink: 0 }} />
             <span>{formError}</span>
           </div>
         )}
@@ -458,20 +518,25 @@ export function DamageEntryForm({
           className="btn btn-primary"
           disabled={isSubmitting}
           aria-busy={isSubmitting}
-          style={{ width: '100%', minHeight: '52px', fontSize: '0.98rem' }}
+          style={{
+            width: '100%',
+            minHeight: '56px',
+            fontSize: '1.02rem',
+            letterSpacing: '0.01em',
+          }}
         >
           {isSubmitting ? (
             <>
               <Loader2
-                size={18}
+                size={20}
                 style={{ animation: 'spin 0.85s linear infinite' }}
               />
-              <span>Logging &amp; Syncing...</span>
+              <span>SAVING...</span>
             </>
           ) : (
             <>
-              <CheckCircle2 size={18} />
-              <span>Log Damage Entry</span>
+              <CheckCircle2 size={20} />
+              <span>SAVE DAMAGE ENTRY</span>
             </>
           )}
         </button>
