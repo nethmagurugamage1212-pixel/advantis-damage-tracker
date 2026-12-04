@@ -22,7 +22,12 @@ export interface SkuItem {
   description: string;
   prodClass?: string;
   uom?: string;
-  source?: 'default' | 'imported';
+  smallestUom?: string;
+  caseUom?: string;
+  eachPerCase?: string;
+  activeStatus?: string;
+  updatedAt?: string;
+  source?: 'default' | 'imported' | 'cloud' | 'manual';
 }
 
 export interface SheetConfig {

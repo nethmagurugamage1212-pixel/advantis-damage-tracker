@@ -13,26 +13,33 @@ import { RetentionLogSection } from './components/RetentionLogSection';
 import { SplashScreen } from './components/SplashScreen';
 import { TopBar } from './components/TopBar';
 import {
+  fetchSkuMasterFromSheet,
   postSheetAdd,
   postSheetDelete,
   syncWithSheet,
+  upsertSkusToSheet,
 } from './services/sheetsApi';
 import {
   addSupervisorName,
+  enqueuePendingSku,
   getEffectiveSheetConfig,
   getLastEntryTemplate,
   getLastSupervisor,
   getLastSyncTime,
   getStoredTheme,
   loadLocalRecords,
+  loadPendingSkus,
   loadSkuMaster,
   loadSupervisors,
+  mergeCloudSkus,
   rememberLoggedSku,
+  removePendingSkus,
   saveImportedSkus,
   saveLastEntryTemplate,
   saveLastSyncTime,
   saveLocalRecords,
   saveTheme,
+  upsertLocalSku,
   type LastEntryTemplate,
   type ThemeMode,
 } from './services/storage';
@@ -52,8 +59,8 @@ import {
 import {
   exportDamageReportXlsx,
   filterRecordsForExport,
-  parseSkuMasterFile,
 } from './utils/excel';
+import { parseSkuMasterFile } from './utils/skuParser';
 
 interface ToastState {
   id: number;
@@ -126,6 +133,7 @@ export function App() {
 
   const [isSyncing, setIsSyncing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [skuImportStatus, setSkuImportStatus] = useState<string | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
@@ -143,6 +151,9 @@ export function App() {
     useState<ExportIssueFilter>('All Issues');
 
   const syncInFlightRef = useRef(false);
+  const skuSyncInFlightRef = useRef(false);
+  const lastSkuFetchAtRef = useRef(0);
+  const pollCountRef = useRef(0);
 
   const notify = useCallback(
     (message: string, tone: 'success' | 'warning' | 'error' = 'success') => {
@@ -202,6 +213,48 @@ export function App() {
     saveLocalRecords(records);
   }, [records]);
 
+  const syncSkuMasterWithSheet = useCallback(
+    async (config: SheetConfig, forceFetchCloud: boolean) => {
+      if (skuSyncInFlightRef.current) return;
+      if (config.source === 'none') return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+      const pending = loadPendingSkus();
+      const now = Date.now();
+      const shouldFetchCloud =
+        forceFetchCloud || now - lastSkuFetchAtRef.current >= 25_000;
+
+      if (pending.length === 0 && !shouldFetchCloud) return;
+
+      skuSyncInFlightRef.current = true;
+      try {
+        if (pending.length > 0) {
+          await upsertSkusToSheet(config.apiUrl, config.apiToken, pending, {
+            batchSize: 500,
+          });
+          removePendingSkus(pending.map((p) => p.code));
+        }
+
+        if (shouldFetchCloud) {
+          const cloudSkus = await fetchSkuMasterFromSheet(
+            config.apiUrl,
+            config.apiToken,
+          );
+          if (cloudSkus !== null) {
+            const merged = mergeCloudSkus(cloudSkus, loadPendingSkus());
+            setSkuMaster(merged);
+            lastSkuFetchAtRef.current = Date.now();
+          }
+        }
+      } catch {
+        // Keep local SKU_Master cache intact on transient network/backend errors
+      } finally {
+        skuSyncInFlightRef.current = false;
+      }
+    },
+    [],
+  );
+
   const runBackgroundSync = useCallback(
     async (options: { notifyOnResult: boolean; notifyOnFlush: boolean }) => {
       if (syncInFlightRef.current) return;
@@ -236,7 +289,10 @@ export function App() {
 
       try {
         const currentLocal = loadLocalRecords();
-        const result = await syncWithSheet(activeConfig, currentLocal);
+        const [result] = await Promise.all([
+          syncWithSheet(activeConfig, currentLocal),
+          syncSkuMasterWithSheet(activeConfig, true),
+        ]);
         setRecords(result.records);
         saveLocalRecords(result.records);
 
@@ -280,20 +336,26 @@ export function App() {
         }
       }
     },
-    [notify],
+    [notify, syncSkuMasterWithSheet],
   );
 
-  // Real-time 10-second background polling + offline queue auto-flush
+  // Real-time 10-second background polling + offline queue auto-flush + SKU_Master sync
   useEffect(() => {
-    const syncSilently = (notifyOnFlush: boolean) => {
+    const syncSilently = (notifyOnFlush: boolean, forceFetchSkus = false) => {
       if (syncInFlightRef.current) return;
       const cfg = getEffectiveSheetConfig();
       if (cfg.source === 'none') return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
+      pollCountRef.current += 1;
+      const shouldFetchSkus = forceFetchSkus || pollCountRef.current % 3 === 1;
+
       syncInFlightRef.current = true;
-      void syncWithSheet(cfg, loadLocalRecords())
-        .then((result) => {
+      void Promise.all([
+        syncWithSheet(cfg, loadLocalRecords()),
+        syncSkuMasterWithSheet(cfg, shouldFetchSkus),
+      ])
+        .then(([result]) => {
           setRecords(result.records);
           saveLocalRecords(result.records);
           const nowIso = new Date().toISOString();
@@ -315,23 +377,23 @@ export function App() {
         });
     };
 
-    syncSilently(true);
+    syncSilently(true, true);
 
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
-        syncSilently(true);
+        syncSilently(true, false);
       }
     }, POLL_INTERVAL_MS);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        syncSilently(true);
+        syncSilently(true, false);
       }
     };
 
     const handleOnline = () => {
       setIsOnline(true);
-      syncSilently(true);
+      syncSilently(true, true);
     };
 
     const handleOffline = () => {
@@ -352,7 +414,7 @@ export function App() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [notify]);
+  }, [notify, syncSkuMasterWithSheet]);
 
   const handleInstallClick = async () => {
     if (!deferredPrompt) return;
@@ -373,11 +435,34 @@ export function App() {
     const updatedSupervisors = addSupervisorName(entry.Verified_By);
     setSupervisors(updatedSupervisors);
 
-    const updatedSkus = rememberLoggedSku(
+    const { skuMaster: updatedSkus, createdSku } = rememberLoggedSku(
       entry.Item_Code,
       entry.Item_Description,
     );
     setSkuMaster(updatedSkus);
+
+    const activeConfig = getEffectiveSheetConfig();
+    if (createdSku) {
+      if (
+        activeConfig.source === 'none' ||
+        (typeof navigator !== 'undefined' && !navigator.onLine)
+      ) {
+        enqueuePendingSku(createdSku);
+      } else {
+        void upsertSkusToSheet(
+          activeConfig.apiUrl,
+          activeConfig.apiToken,
+          [createdSku],
+          { insertOnlyIfMissing: true },
+        )
+          .then(() => {
+            removePendingSkus([createdSku.code]);
+          })
+          .catch(() => {
+            enqueuePendingSku(createdSku);
+          });
+      }
+    }
 
     const template: LastEntryTemplate = {
       Item_Code: entry.Item_Code,
@@ -400,7 +485,6 @@ export function App() {
 
     setRecords((prev) => [newRecord, ...prev]);
 
-    const activeConfig = getEffectiveSheetConfig();
     if (activeConfig.source === 'none') {
       notify(
         `Saved ${newRecord.Item_Code} (Qty ${newRecord.Quantity}) to Offline Vault.`,
@@ -464,20 +548,88 @@ export function App() {
     }
   };
 
+  const handleSaveNewSku = async (sku: SkuItem) => {
+    const updated = upsertLocalSku(sku);
+    setSkuMaster(updated);
+
+    const activeConfig = getEffectiveSheetConfig();
+    if (
+      activeConfig.source === 'none' ||
+      (typeof navigator !== 'undefined' && !navigator.onLine)
+    ) {
+      enqueuePendingSku(sku);
+      notify(
+        `Saved SKU ${sku.code} locally (will sync to SKU_Master when online).`,
+        'warning',
+      );
+      return;
+    }
+
+    try {
+      await upsertSkusToSheet(activeConfig.apiUrl, activeConfig.apiToken, [sku]);
+      removePendingSkus([sku.code]);
+      notify(`Saved SKU ${sku.code} & synced to SKU_Master.`, 'success');
+    } catch {
+      enqueuePendingSku(sku);
+      notify(
+        `Saved SKU ${sku.code} offline — queued to sync to SKU_Master.`,
+        'warning',
+      );
+    }
+  };
+
   const handleImportSkuMaster = async (file: File) => {
+    setSkuImportStatus('Parsing file...');
     try {
       const parsed = await parseSkuMasterFile(file);
       const merged = saveImportedSkus(parsed);
       setSkuMaster(merged);
+
+      const activeConfig = getEffectiveSheetConfig();
+      if (activeConfig.source === 'none') {
+        notify(
+          `Loaded ${parsed.length.toLocaleString()} unique SKUs from ${file.name} locally (${merged.length.toLocaleString()} total). Connect Google Sheet to sync across devices.`,
+          'warning',
+        );
+        return;
+      }
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        notify(
+          `Loaded ${parsed.length.toLocaleString()} unique SKUs locally while offline. Re-run import when online to sync SKU_Master.`,
+          'warning',
+        );
+        return;
+      }
+
+      setSkuImportStatus(`Syncing 0/${parsed.length.toLocaleString()}...`);
+      const res = await upsertSkusToSheet(
+        activeConfig.apiUrl,
+        activeConfig.apiToken,
+        parsed,
+        {
+          batchSize: 500,
+          onBatchProgress: (done, total, batch, totalBatches) => {
+            setSkuImportStatus(
+              `Batch ${batch}/${totalBatches} (${done.toLocaleString()}/${total.toLocaleString()})`,
+            );
+          },
+        },
+      );
+      lastSkuFetchAtRef.current = Date.now();
       notify(
-        `Imported ${parsed.length} SKUs from ${file.name} (${merged.length} total SKUs active).`,
+        `Imported ${parsed.length.toLocaleString()} unique SKUs from ${file.name} & synced to SKU_Master (${res.inserted} added, ${res.updated} updated in ${res.batches} batches).`,
         'success',
       );
     } catch (err) {
       notify(
-        err instanceof Error ? err.message : 'Failed to import SKU Master file.',
+        err instanceof Error
+          ? err.message
+          : 'Failed to import SKU Master file.',
         'error',
       );
+    } finally {
+      setSkuImportStatus(null);
     }
   };
 
@@ -607,6 +759,7 @@ export function App() {
             lastEntryTemplate={lastEntryTemplate}
             pendingCount={pendingCount}
             isSubmitting={isSubmitting}
+            onSaveNewSku={handleSaveNewSku}
             onSubmitRecord={handleSubmitRecord}
           />
 
@@ -619,6 +772,7 @@ export function App() {
             exportIssueFilter={exportIssueFilter}
             exportPreviewCount={exportRecords.length}
             exportPreviewUnits={exportPreviewUnits}
+            skuImportStatus={skuImportStatus}
             onChangeRetention={setRetentionWindow}
             onChangeSearch={setSearchQuery}
             onChangeExportStart={setExportStartDate}

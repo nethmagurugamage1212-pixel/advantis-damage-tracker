@@ -1,18 +1,23 @@
-import type { DamageRecord, IssueType, SheetConfig } from '../types/damage';
+import type { DamageRecord, IssueType, SheetConfig, SkuItem } from '../types/damage';
 import {
   getColomboTimestamp,
   normalizeLoggedAt,
   normalizeSheetDate,
 } from '../utils/date';
+import { resolveSkuDescription } from '../utils/skuParser';
 
 interface SheetGetResponse {
   status: 'success' | 'error';
+  sheet?: string;
   data?: Array<Record<string, unknown>>;
   message?: string;
 }
 
 interface SheetPostResponse {
   status: 'success' | 'error';
+  sheet?: string;
+  inserted?: number;
+  updated?: number;
   message?: string;
 }
 
@@ -216,4 +221,155 @@ export async function syncWithSheet(
     pushedDeletes,
     failedCount,
   };
+}
+
+function normalizeCloudSkuRow(row: Record<string, unknown>): SkuItem | null {
+  const code = String(row.SKU_Code ?? row.sku_code ?? row.code ?? '').trim();
+  if (!code) return null;
+  const prodClass = String(row.Prod_Class ?? row.prod_class ?? row.prodClass ?? '').trim();
+  const rawDesc = String(row.SKU_Desc ?? row.sku_desc ?? row.description ?? '').trim();
+  const smallestUom = String(
+    row.Smallest_UOM ?? row.smallest_uom ?? row.smallestUom ?? row.uom ?? '',
+  )
+    .trim()
+    .toUpperCase();
+  const caseUom = String(row.Case_UOM ?? row.case_uom ?? row.caseUom ?? '')
+    .trim()
+    .toUpperCase();
+  const eachPerCase = String(
+    row.Each_Per_Case ?? row.each_per_case ?? row.eachPerCase ?? '',
+  ).trim();
+  const activeStatus = String(
+    row.Active_Status ?? row.active_status ?? row.activeStatus ?? '',
+  ).trim();
+  const updatedAt = String(
+    row.Updated_At ?? row.updated_at ?? row.updatedAt ?? '',
+  ).trim();
+
+  return {
+    code,
+    description: resolveSkuDescription(code, rawDesc, prodClass),
+    prodClass: prodClass || undefined,
+    uom: smallestUom || undefined,
+    smallestUom: smallestUom || undefined,
+    caseUom: caseUom || undefined,
+    eachPerCase: eachPerCase || undefined,
+    activeStatus: activeStatus || undefined,
+    updatedAt: updatedAt || undefined,
+    source: 'cloud',
+  };
+}
+
+export async function fetchSkuMasterFromSheet(
+  apiUrl: string,
+  apiToken: string,
+): Promise<SkuItem[] | null> {
+  const separator = apiUrl.includes('?') ? '&' : '?';
+  const url = `${apiUrl.trim()}${separator}token=${encodeURIComponent(apiToken.trim())}&action=get_skus`;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    redirect: 'follow',
+  });
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}: Failed to fetch SKU_Master`);
+  }
+
+  const json = (await response.json()) as SheetGetResponse;
+  if (json.status !== 'success') {
+    throw new Error(json.message || 'Unauthorized or invalid SKU_Master response');
+  }
+
+  // Guard against older Code.gs deployments that ignore `action=get_skus` and return Damage_Logs
+  if (json.sheet !== 'SKU_Master') {
+    return null;
+  }
+
+  const rows = Array.isArray(json.data) ? json.data : [];
+  const skus: SkuItem[] = [];
+  for (const row of rows) {
+    const norm = normalizeCloudSkuRow(row);
+    if (norm) skus.push(norm);
+  }
+  return skus;
+}
+
+export interface BatchSkuUpsertOptions {
+  insertOnlyIfMissing?: boolean;
+  batchSize?: number;
+  onBatchProgress?: (
+    doneCount: number,
+    totalCount: number,
+    batchIndex: number,
+    totalBatches: number,
+  ) => void;
+}
+
+export async function upsertSkusToSheet(
+  apiUrl: string,
+  apiToken: string,
+  skus: SkuItem[],
+  options: BatchSkuUpsertOptions = {},
+): Promise<{ inserted: number; updated: number; batches: number }> {
+  const batchSize = Math.max(1, options.batchSize ?? 500);
+  const totalBatches = Math.ceil(skus.length / batchSize);
+  let inserted = 0;
+  let updated = 0;
+
+  for (let b = 0; b < totalBatches; b += 1) {
+    const start = b * batchSize;
+    const chunk = skus.slice(start, start + batchSize);
+    const payloadSkus = chunk.map((item) => ({
+      SKU_Code: item.code.trim(),
+      SKU_Desc: resolveSkuDescription(item.code, item.description, item.prodClass),
+      Prod_Class: item.prodClass?.trim() || '',
+      Smallest_UOM: (item.smallestUom ?? item.uom)?.trim().toUpperCase() || '',
+      Case_UOM: item.caseUom?.trim().toUpperCase() || '',
+      Each_Per_Case: item.eachPerCase?.trim() || '',
+      Active_Status: item.activeStatus?.trim() || '',
+      Updated_At: item.updatedAt?.trim() || getColomboTimestamp(),
+    }));
+
+    const response = await fetch(apiUrl.trim(), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      redirect: 'follow',
+      body: JSON.stringify({
+        token: apiToken.trim(),
+        action: 'upsert_skus',
+        insertOnlyIfMissing: Boolean(options.insertOnlyIfMissing),
+        skus: payloadSkus,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status} while uploading SKU batch ${b + 1}/${totalBatches}`);
+    }
+
+    const json = (await response.json()) as SheetPostResponse;
+    if (json.status !== 'success') {
+      if (json.message === 'Invalid action') {
+        throw new Error(
+          'Your Google Apps Script (Code.gs) needs to be updated from IT Setup to support SKU_Master cloud sync.',
+        );
+      }
+      throw new Error(
+        json.message || `Failed to upload SKU batch ${b + 1}/${totalBatches}`,
+      );
+    }
+
+    inserted += Number(json.inserted ?? 0);
+    updated += Number(json.updated ?? 0);
+    options.onBatchProgress?.(
+      Math.min(start + chunk.length, skus.length),
+      skus.length,
+      b + 1,
+      totalBatches,
+    );
+  }
+
+  return { inserted, updated, batches: totalBatches };
 }

@@ -282,8 +282,9 @@ export function HandoverSetupModal({
                 <li>
                   Click <strong>Extensions → Apps Script</strong>, delete any starter code, and paste the script copied below. It includes{' '}
                   <code className="mono">LockService.getScriptLock()</code> concurrency protection, duplicate{' '}
-                  <code className="mono">ID</code> prevention, and automatic{' '}
-                  <code className="mono">Asia/Colombo</code> <code className="mono">Logged_At</code> audit timestamps.
+                  <code className="mono">ID</code> prevention, automatic{' '}
+                  <code className="mono">Asia/Colombo</code> <code className="mono">Logged_At</code> audit timestamps, and auto-creates the{' '}
+                  <code className="mono">SKU_Master</code> cloud catalog tab alongside <code className="mono">Damage_Logs</code>.
                 </li>
                 <li>
                   Click <strong>Deploy → New deployment</strong>, choose type <strong>Web app</strong>, set{' '}

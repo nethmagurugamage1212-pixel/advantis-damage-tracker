@@ -25,6 +25,7 @@ interface RetentionLogSectionProps {
   exportIssueFilter: ExportIssueFilter;
   exportPreviewCount: number;
   exportPreviewUnits: number;
+  skuImportStatus: string | null;
   onChangeRetention: (w: RetentionWindow) => void;
   onChangeSearch: (q: string) => void;
   onChangeExportStart: (d: string) => void;
@@ -52,6 +53,7 @@ export function RetentionLogSection({
   exportIssueFilter,
   exportPreviewCount,
   exportPreviewUnits,
+  skuImportStatus,
   onChangeRetention,
   onChangeSearch,
   onChangeExportStart,
@@ -110,7 +112,9 @@ export function RetentionLogSection({
           >
             <Upload size={16} />
             <span>
-              {importingSku ? 'Loading...' : 'Upload Item List (.xlsx)'}
+              {importingSku
+                ? skuImportStatus || 'Importing...'
+                : 'Import SKU Master (.xlsx)'}
             </span>
           </button>
         </div>

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -8,6 +8,7 @@ import {
   Factory,
   Loader2,
   Minus,
+  PackagePlus,
   Plus,
   UserCheck,
   Wrench,
@@ -15,6 +16,7 @@ import {
 import type { LastEntryTemplate } from '../services/storage';
 import type { DamageRecord, IssueType, SkuItem } from '../types/damage';
 import { getColomboToday } from '../utils/date';
+import { AddSkuModal } from './AddSkuModal';
 
 interface DamageEntryFormProps {
   skuMaster: SkuItem[];
@@ -23,6 +25,7 @@ interface DamageEntryFormProps {
   lastEntryTemplate: LastEntryTemplate | null;
   pendingCount: number;
   isSubmitting: boolean;
+  onSaveNewSku: (sku: SkuItem) => Promise<void>;
   onSubmitRecord: (
     entry: Omit<DamageRecord, 'ID' | 'syncStatus' | 'createdAt' | 'Logged_At'>,
   ) => Promise<void>;
@@ -35,6 +38,7 @@ export function DamageEntryForm({
   lastEntryTemplate,
   pendingCount,
   isSubmitting,
+  onSaveNewSku,
   onSubmitRecord,
 }: DamageEntryFormProps) {
   const [date, setDate] = useState<string>(() => getColomboToday());
@@ -46,16 +50,25 @@ export function DamageEntryForm({
   const [verifiedBy, setVerifiedBy] = useState(initialSupervisor);
   const [remarks, setRemarks] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [addSkuOpen, setAddSkuOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [repeatedNotice, setRepeatedNotice] = useState(false);
 
-  const skuMap = useMemo(() => {
-    const map = new Map<string, SkuItem>();
+  const { exactMap, upperMap } = useMemo(() => {
+    const exact = new Map<string, SkuItem>();
+    const upper = new Map<string, SkuItem>();
     for (const item of skuMaster) {
-      map.set(item.code.toUpperCase(), item);
+      exact.set(item.code, item);
+      upper.set(item.code.toUpperCase(), item);
     }
-    return map;
+    return { exactMap: exact, upperMap: upper };
   }, [skuMaster]);
+
+  const findMatchedSku = (rawCode: string): SkuItem | null => {
+    const trimmed = rawCode.trim();
+    if (!trimmed) return null;
+    return exactMap.get(trimmed) ?? upperMap.get(trimmed.toUpperCase()) ?? null;
+  };
 
   const skuSearchIndex = useMemo(
     () =>
@@ -94,17 +107,24 @@ export function DamageEntryForm({
   }, [itemCode, skuMaster, skuSearchIndex]);
 
   const matchedSku = useMemo(
-    () => skuMap.get(itemCode.trim().toUpperCase()) ?? null,
-    [skuMap, itemCode],
+    () => {
+      const trimmed = itemCode.trim();
+      if (!trimmed) return null;
+      return exactMap.get(trimmed) ?? upperMap.get(trimmed.toUpperCase()) ?? null;
+    },
+    [exactMap, upperMap, itemCode],
   );
 
+  const displayedDescription = descriptionTouched
+    ? itemDescription
+    : matchedSku?.description || itemDescription;
+
   const handleCodeChange = (rawVal: string) => {
-    const upper = rawVal.toUpperCase();
-    setItemCode(upper);
+    setItemCode(rawVal);
     setShowSuggestions(true);
     setFormError(null);
 
-    const exact = skuMap.get(upper.trim());
+    const exact = findMatchedSku(rawVal);
     if (exact) {
       setItemDescription(exact.description);
       setDescriptionTouched(false);
@@ -113,8 +133,33 @@ export function DamageEntryForm({
     }
   };
 
+  const handleCodeBlur = (rawVal: string) => {
+    const exact = findMatchedSku(rawVal);
+    if (exact) {
+      setItemCode(exact.code);
+      setItemDescription(exact.description);
+      setDescriptionTouched(false);
+    }
+    setTimeout(() => setShowSuggestions(false), 180);
+  };
+
+  const handleCodeKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const exact = findMatchedSku(e.currentTarget.value);
+      if (exact) {
+        setItemCode(exact.code);
+        setItemDescription(exact.description);
+        setDescriptionTouched(false);
+      } else if (filteredSuggestions.length === 1) {
+        handleSelectSku(filteredSuggestions[0]);
+      }
+      setShowSuggestions(false);
+    }
+  };
+
   const handleSelectSku = (sku: SkuItem) => {
-    setItemCode(sku.code.toUpperCase());
+    setItemCode(sku.code);
     setItemDescription(sku.description);
     setDescriptionTouched(false);
     setShowSuggestions(false);
@@ -150,7 +195,7 @@ export function DamageEntryForm({
     if (isSubmitting) return;
     setFormError(null);
 
-    const cleanCode = itemCode.trim().toUpperCase();
+    const cleanCode = matchedSku ? matchedSku.code : itemCode.trim();
     const cleanSupervisor = verifiedBy.trim();
 
     if (!date) {
@@ -173,7 +218,7 @@ export function DamageEntryForm({
     await onSubmitRecord({
       Date: date,
       Item_Code: cleanCode,
-      Item_Description: itemDescription.trim(),
+      Item_Description: displayedDescription.trim() || matchedSku?.description || '',
       Quantity: Math.max(1, Number(quantity) || 1),
       Issue_Type: issueType,
       Verified_By: cleanSupervisor,
@@ -248,20 +293,40 @@ export function DamageEntryForm({
             <label className="field-label" htmlFor="entry-sku">
               <span>Item Code *</span>
             </label>
-            <input
-              id="entry-sku"
-              type="text"
-              className="field-input mono"
-              placeholder="Type or select item code"
-              value={itemCode}
-              onChange={(e) => handleCodeChange(e.target.value)}
-              onFocus={() => setShowSuggestions(true)}
-              onBlur={() => {
-                setTimeout(() => setShowSuggestions(false), 180);
-              }}
-              autoComplete="off"
-              required
-            />
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'stretch', flexWrap: 'wrap' }}>
+              <input
+                id="entry-sku"
+                type="text"
+                className="field-input mono"
+                style={{ flex: '1 1 180px', minWidth: 0 }}
+                placeholder="Type, paste, or scan item code"
+                value={itemCode}
+                onChange={(e) => handleCodeChange(e.target.value)}
+                onFocus={() => setShowSuggestions(true)}
+                onBlur={(e) => handleCodeBlur(e.target.value)}
+                onKeyDown={handleCodeKeyDown}
+                autoComplete="off"
+                required
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{
+                  minHeight: '48px',
+                  padding: '8px 12px',
+                  fontSize: '0.8rem',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+                onClick={() => {
+                  setShowSuggestions(false);
+                  setAddSkuOpen(true);
+                }}
+              >
+                <PackagePlus size={15} color="#38bdf8" />
+                <span>+ Add New SKU</span>
+              </button>
+            </div>
 
             {showSuggestions && filteredSuggestions.length > 0 && (
               <div
@@ -270,7 +335,7 @@ export function DamageEntryForm({
                 aria-label="Item Suggestions"
               >
                 {filteredSuggestions.map((sku) => {
-                  const metaBadge = [sku.prodClass, sku.uom]
+                  const metaBadge = [sku.prodClass, sku.smallestUom ?? sku.uom]
                     .filter(Boolean)
                     .join(' · ');
                   return (
@@ -310,9 +375,16 @@ export function DamageEntryForm({
           <div>
             <label className="field-label" htmlFor="entry-desc">
               <span>Item Name</span>
-              {matchedSku && (matchedSku.prodClass || matchedSku.uom) ? (
+              {matchedSku &&
+              (matchedSku.prodClass || matchedSku.smallestUom || matchedSku.uom || matchedSku.caseUom) ? (
                 <span className="uom-meta-badge mono">
-                  {[matchedSku.prodClass, matchedSku.uom]
+                  {[
+                    matchedSku.prodClass,
+                    matchedSku.smallestUom ?? matchedSku.uom,
+                    matchedSku.caseUom
+                      ? `${matchedSku.caseUom}${matchedSku.eachPerCase ? `(${matchedSku.eachPerCase})` : ''}`
+                      : null,
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </span>
@@ -325,7 +397,7 @@ export function DamageEntryForm({
               type="text"
               className="field-input"
               placeholder="Item description (auto-fills)"
-              value={itemDescription}
+              value={displayedDescription}
               onChange={(e) => {
                 setItemDescription(e.target.value);
                 setDescriptionTouched(true);
@@ -567,6 +639,20 @@ export function DamageEntryForm({
           )}
         </button>
       </form>
+
+      {addSkuOpen && (
+        <AddSkuModal
+          initialCode={itemCode}
+          onClose={() => setAddSkuOpen(false)}
+          onSaveSku={async (sku) => {
+            await onSaveNewSku(sku);
+            setItemCode(sku.code);
+            setItemDescription(sku.description);
+            setDescriptionTouched(false);
+            setFormError(null);
+          }}
+        />
+      )}
     </section>
   );
 }

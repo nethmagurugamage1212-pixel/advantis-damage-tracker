@@ -5,12 +5,14 @@ import type {
   SheetConfig,
   SkuItem,
 } from '../types/damage';
+import { resolveSkuDescription } from '../utils/skuParser';
 
 const KEYS = {
   RECORDS: 'advantis_damage_records_v1',
   SHEET_CONFIG: 'advantis_sheet_config_v1',
   ADMIN_PIN: 'advantis_admin_pin_v1',
   SKU_MASTER: 'advantis_sku_master_v1',
+  PENDING_SKUS: 'advantis_pending_skus_v1',
   SUPERVISORS: 'advantis_supervisors_v1',
   LAST_SUPERVISOR: 'advantis_last_supervisor_v1',
   LAST_ENTRY: 'advantis_last_entry_v1',
@@ -116,46 +118,141 @@ export function saveAdminPin(newPin: string): void {
   }
 }
 
-type CompactSkuTuple = [string, string] | [string, string, string] | [string, string, string, string];
+type CompactSkuTuple = string[];
+
+function normalizeSkuItem(item: SkuItem): SkuItem | null {
+  const code = String(item.code ?? '').trim();
+  if (!code) return null;
+  const prodClass = item.prodClass ? String(item.prodClass).trim() : undefined;
+  const smallestUom = (item.smallestUom ?? item.uom)
+    ? String(item.smallestUom ?? item.uom).trim().toUpperCase()
+    : undefined;
+  const caseUom = item.caseUom ? String(item.caseUom).trim().toUpperCase() : undefined;
+  const eachPerCase = item.eachPerCase ? String(item.eachPerCase).trim() : undefined;
+  const activeStatus = item.activeStatus ? String(item.activeStatus).trim() : undefined;
+  const updatedAt = item.updatedAt ? String(item.updatedAt).trim() : undefined;
+  const description = resolveSkuDescription(code, item.description, prodClass);
+
+  return {
+    code,
+    description,
+    prodClass,
+    uom: smallestUom,
+    smallestUom,
+    caseUom,
+    eachPerCase,
+    activeStatus,
+    updatedAt,
+    source: item.source ?? 'imported',
+  };
+}
 
 function unpackSkuEntry(raw: unknown): SkuItem | null {
   if (Array.isArray(raw)) {
-    const code = String(raw[0] ?? '').trim().toUpperCase();
+    const code = String(raw[0] ?? '').trim();
     if (!code) return null;
-    const desc = String(raw[1] ?? '').trim() || code;
     const prodClass = raw[2] ? String(raw[2]).trim() : undefined;
-    const uom = raw[3] ? String(raw[3]).trim() : undefined;
-    return { code, description: desc, prodClass, uom, source: 'imported' };
+    const smallestUom = raw[3] ? String(raw[3]).trim().toUpperCase() : undefined;
+    const caseUom = raw[4] ? String(raw[4]).trim().toUpperCase() : undefined;
+    const eachPerCase = raw[5] ? String(raw[5]).trim() : undefined;
+    const activeStatus = raw[6] ? String(raw[6]).trim() : undefined;
+    const updatedAt = raw[7] ? String(raw[7]).trim() : undefined;
+    const description = resolveSkuDescription(
+      code,
+      String(raw[1] ?? ''),
+      prodClass,
+    );
+    return {
+      code,
+      description,
+      prodClass,
+      uom: smallestUom,
+      smallestUom,
+      caseUom,
+      eachPerCase,
+      activeStatus,
+      updatedAt,
+      source: 'imported',
+    };
   }
   if (raw && typeof raw === 'object') {
     const obj = raw as Record<string, unknown>;
-    const code = String(obj.code ?? '').trim().toUpperCase();
-    if (!code) return null;
-    const desc = String(obj.description ?? '').trim() || code;
-    const prodClass = obj.prodClass ? String(obj.prodClass).trim() : undefined;
-    const uom = obj.uom ? String(obj.uom).trim() : undefined;
-    return { code, description: desc, prodClass, uom, source: 'imported' };
+    return normalizeSkuItem({
+      code: String(obj.code ?? ''),
+      description: String(obj.description ?? ''),
+      prodClass: obj.prodClass ? String(obj.prodClass) : undefined,
+      uom: obj.uom ? String(obj.uom) : undefined,
+      smallestUom: obj.smallestUom ? String(obj.smallestUom) : undefined,
+      caseUom: obj.caseUom ? String(obj.caseUom) : undefined,
+      eachPerCase: obj.eachPerCase ? String(obj.eachPerCase) : undefined,
+      activeStatus: obj.activeStatus ? String(obj.activeStatus) : undefined,
+      updatedAt: obj.updatedAt ? String(obj.updatedAt) : undefined,
+      source: 'imported',
+    });
   }
   return null;
 }
 
 function packSkuList(items: SkuItem[]): CompactSkuTuple[] {
   return items.map((item) => {
-    const code = item.code.trim().toUpperCase();
-    const desc = item.description.trim() || code;
+    const code = item.code.trim();
     const p = item.prodClass?.trim() || '';
-    const u = item.uom?.trim() || '';
-    if (u) return [code, desc, p, u];
-    if (p) return [code, desc, p];
-    return [code, desc];
+    const desc = resolveSkuDescription(code, item.description, p);
+    const u = (item.smallestUom ?? item.uom)?.trim().toUpperCase() || '';
+    const cu = item.caseUom?.trim().toUpperCase() || '';
+    const epc = item.eachPerCase?.trim() || '';
+    const act = item.activeStatus?.trim() || '';
+    const upd = item.updatedAt?.trim() || '';
+
+    const tuple = [code, desc, p, u, cu, epc, act, upd];
+    while (tuple.length > 2 && tuple[tuple.length - 1] === '') {
+      tuple.pop();
+    }
+    return tuple;
   });
+}
+
+function mergeSkuFields(existing: SkuItem | undefined, incoming: SkuItem): SkuItem {
+  if (!existing) return incoming;
+  const prodClass = incoming.prodClass || existing.prodClass;
+  const smallestUom =
+    incoming.smallestUom || incoming.uom || existing.smallestUom || existing.uom;
+  const fallbackForExisting = resolveSkuDescription(
+    existing.code,
+    '',
+    existing.prodClass,
+  );
+  const incomingHasRealDesc =
+    Boolean(incoming.description.trim()) &&
+    incoming.description.trim() !== incoming.code &&
+    incoming.description.trim() !== resolveSkuDescription(incoming.code, '', prodClass);
+
+  const description = incomingHasRealDesc
+    ? incoming.description.trim()
+    : existing.description && existing.description !== fallbackForExisting
+      ? existing.description
+      : resolveSkuDescription(incoming.code, incoming.description, prodClass);
+
+  return {
+    code: incoming.code,
+    description,
+    prodClass,
+    uom: smallestUom,
+    smallestUom,
+    caseUom: incoming.caseUom || existing.caseUom,
+    eachPerCase: incoming.eachPerCase || existing.eachPerCase,
+    activeStatus: incoming.activeStatus || existing.activeStatus,
+    updatedAt: incoming.updatedAt || existing.updatedAt,
+    source: incoming.source ?? existing.source ?? 'imported',
+  };
 }
 
 export function loadSkuMaster(): SkuItem[] {
   const stored = safeReadJson<unknown[]>(KEYS.SKU_MASTER, []);
   const map = new Map<string, SkuItem>();
   for (const item of DEFAULT_SKUS) {
-    map.set(item.code.toUpperCase(), { ...item, code: item.code.toUpperCase() });
+    const norm = normalizeSkuItem(item);
+    if (norm) map.set(norm.code, norm);
   }
   for (const raw of stored) {
     const unpacked = unpackSkuEntry(raw);
@@ -169,37 +266,116 @@ export function saveImportedSkus(items: SkuItem[]): SkuItem[] {
   const existing = loadSkuMaster();
   const map = new Map<string, SkuItem>();
   for (const item of existing) {
-    map.set(item.code.toUpperCase(), item);
+    map.set(item.code, item);
   }
-  for (const item of items) {
-    const code = item.code.trim().toUpperCase();
-    if (!code) continue;
-    map.set(code, {
-      code,
-      description: item.description.trim() || code,
-      prodClass: item.prodClass?.trim() || undefined,
-      uom: item.uom?.trim() || undefined,
-      source: 'imported',
-    });
+  for (const raw of items) {
+    const norm = normalizeSkuItem({ ...raw, source: raw.source ?? 'imported' });
+    if (!norm) continue;
+    map.set(norm.code, mergeSkuFields(map.get(norm.code), norm));
   }
   const merged = Array.from(map.values());
   safeWriteJson(KEYS.SKU_MASTER, packSkuList(merged));
   return merged;
 }
 
-export function rememberLoggedSku(code: string, description: string): SkuItem[] {
-  const cleanCode = code.trim().toUpperCase();
-  if (!cleanCode) return loadSkuMaster();
+export function upsertLocalSku(item: SkuItem): SkuItem[] {
+  const norm = normalizeSkuItem(item);
+  if (!norm) return loadSkuMaster();
   const existing = loadSkuMaster();
-  const found = existing.find((s) => s.code === cleanCode);
-  if (found) return existing;
-  return saveImportedSkus([
-    {
-      code: cleanCode,
-      description: description.trim() || cleanCode,
-      source: 'imported',
-    },
-  ]);
+  const map = new Map<string, SkuItem>();
+  for (const entry of existing) {
+    map.set(entry.code, entry);
+  }
+  // Exact match update or case-insensitive existing match update
+  const exactKey = map.has(norm.code)
+    ? norm.code
+    : Array.from(map.keys()).find(
+        (k) => k.toUpperCase() === norm.code.toUpperCase(),
+      ) ?? norm.code;
+
+  map.set(exactKey, {
+    ...mergeSkuFields(map.get(exactKey), norm),
+    code: norm.code,
+  });
+  const merged = Array.from(map.values());
+  safeWriteJson(KEYS.SKU_MASTER, packSkuList(merged));
+  return merged;
+}
+
+export function mergeCloudSkus(
+  cloudItems: SkuItem[],
+  pendingItems: SkuItem[] = [],
+): SkuItem[] {
+  const existing = loadSkuMaster();
+  const map = new Map<string, SkuItem>();
+  for (const item of existing) {
+    map.set(item.code, item);
+  }
+  for (const raw of cloudItems) {
+    const norm = normalizeSkuItem({ ...raw, source: 'cloud' });
+    if (!norm) continue;
+    map.set(norm.code, mergeSkuFields(map.get(norm.code), norm));
+  }
+  for (const raw of pendingItems) {
+    const norm = normalizeSkuItem({ ...raw, source: raw.source ?? 'manual' });
+    if (!norm) continue;
+    map.set(norm.code, mergeSkuFields(map.get(norm.code), norm));
+  }
+  const merged = Array.from(map.values());
+  safeWriteJson(KEYS.SKU_MASTER, packSkuList(merged));
+  return merged;
+}
+
+export function loadPendingSkus(): SkuItem[] {
+  const stored = safeReadJson<unknown[]>(KEYS.PENDING_SKUS, []);
+  const result: SkuItem[] = [];
+  for (const raw of stored) {
+    const unpacked = unpackSkuEntry(raw);
+    if (unpacked) result.push(unpacked);
+  }
+  return result;
+}
+
+export function enqueuePendingSku(item: SkuItem): SkuItem[] {
+  const norm = normalizeSkuItem(item);
+  if (!norm) return loadPendingSkus();
+  const current = loadPendingSkus();
+  const map = new Map<string, SkuItem>();
+  for (const entry of current) {
+    map.set(entry.code, entry);
+  }
+  map.set(norm.code, norm);
+  const next = Array.from(map.values());
+  safeWriteJson(KEYS.PENDING_SKUS, packSkuList(next));
+  return next;
+}
+
+export function removePendingSkus(codes: string[]): SkuItem[] {
+  const removeSet = new Set(codes.map((c) => c.trim()));
+  const next = loadPendingSkus().filter((item) => !removeSet.has(item.code));
+  safeWriteJson(KEYS.PENDING_SKUS, packSkuList(next));
+  return next;
+}
+
+export function rememberLoggedSku(
+  code: string,
+  description: string,
+): { skuMaster: SkuItem[]; createdSku: SkuItem | null } {
+  const cleanCode = code.trim();
+  if (!cleanCode) return { skuMaster: loadSkuMaster(), createdSku: null };
+  const existing = loadSkuMaster();
+  const found = existing.find(
+    (s) => s.code === cleanCode || s.code.toUpperCase() === cleanCode.toUpperCase(),
+  );
+  if (found) return { skuMaster: existing, createdSku: null };
+
+  const newSku: SkuItem = {
+    code: cleanCode,
+    description: resolveSkuDescription(cleanCode, description),
+    source: 'manual',
+  };
+  const updated = upsertLocalSku(newSku);
+  return { skuMaster: updated, createdSku: newSku };
 }
 
 /**
