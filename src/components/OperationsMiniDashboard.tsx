@@ -31,7 +31,6 @@ export function OperationsMiniDashboard({
     .filter((r) => r.Issue_Type === 'Handling / Warehouse Issue')
     .reduce((s, r) => s + Number(r.Quantity || 0), 0);
 
-  // Split bar uses today's units if available, otherwise falls back to active window totals
   const splitProd =
     todayUnits > 0
       ? todayProdUnits
@@ -49,7 +48,6 @@ export function OperationsMiniDashboard({
   const prodPct = splitTotal > 0 ? Math.round((splitProd / splitTotal) * 100) : 0;
   const handlingPct = splitTotal > 0 ? 100 - prodPct : 0;
 
-  // Top affected SKU today
   const skuTotals = new Map<string, { code: string; desc: string; qty: number }>();
   for (const row of todayRows) {
     const key = row.Item_Code;
@@ -69,85 +67,92 @@ export function OperationsMiniDashboard({
     >
       <div className="mini-stat">
         <div className="mini-stat-label">
-          <Activity size={14} color="#38bdf8" />
-          <span>Today&apos;s Damaged Units</span>
+          <Activity size={13} color="#0ea5e9" />
+          <span>Today&apos;s Units</span>
         </div>
-        <div className="mini-stat-value">{todayUnits.toLocaleString()}</div>
-        <div className="mini-stat-sub">
-          {todayRows.length} log{todayRows.length === 1 ? '' : 's'} ({todayStr})
+        <div className="mini-stat-inline">
+          <span className="mini-stat-value tabular">{todayUnits.toLocaleString()}</span>
+          <span className="mini-stat-sub">
+            {todayRows.length} log{todayRows.length === 1 ? '' : 's'}
+          </span>
         </div>
       </div>
 
       <div className="mini-stat">
         <div className="mini-stat-label">
-          <PieChart size={14} color="#fb7185" />
-          <span>
-            Production vs. Handling {todayUnits > 0 ? '(Today)' : '(Active)'}
-          </span>
+          <PieChart size={13} color="#f43f5e" />
+          <span>Prod vs. Handling {todayUnits > 0 ? 'Today' : 'Split'}</span>
         </div>
-        <div className="split-bar-labels">
+        <div className="split-bar-labels tabular">
           <span style={{ color: 'var(--prod-text)' }}>Prod {prodPct}%</span>
           <span style={{ color: 'var(--hand-text)' }}>Handling {handlingPct}%</span>
         </div>
         <div className="split-bar-track" aria-hidden="true">
           <div
             className="split-bar-prod"
-            style={{ width: `${splitTotal > 0 ? prodPct : 50}%`, opacity: splitTotal > 0 ? 1 : 0.25 }}
+            style={{
+              width: `${splitTotal > 0 ? prodPct : 50}%`,
+              opacity: splitTotal > 0 ? 1 : 0.25,
+            }}
           />
           <div
             className="split-bar-handling"
-            style={{ width: `${splitTotal > 0 ? handlingPct : 50}%`, opacity: splitTotal > 0 ? 1 : 0.25 }}
+            style={{
+              width: `${splitTotal > 0 ? handlingPct : 50}%`,
+              opacity: splitTotal > 0 ? 1 : 0.25,
+            }}
           />
         </div>
       </div>
 
       <div className="mini-stat">
         <div className="mini-stat-label">
-          <Flame size={14} color="#fbbf24" />
-          <span>Top Affected SKU Today</span>
+          <Flame size={13} color="#f59e0b" />
+          <span>Top Affected SKU</span>
         </div>
         {topSku ? (
-          <>
-            <div className="mini-stat-value mono" style={{ fontSize: '1.05rem' }}>
+          <div className="mini-stat-inline">
+            <span className="mini-stat-value mono" style={{ fontSize: '0.96rem' }}>
               {topSku.code}
-            </div>
-            <div className="mini-stat-sub" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {topSku.qty} units • {topSku.desc || 'Custom SKU'}
-            </div>
-          </>
+            </span>
+            <span className="mini-stat-sub">
+              {topSku.qty} units
+            </span>
+          </div>
         ) : (
-          <>
-            <div className="mini-stat-value" style={{ fontSize: '1rem', opacity: 0.65 }}>
+          <div className="mini-stat-inline">
+            <span className="mini-stat-value" style={{ fontSize: '0.95rem', opacity: 0.7 }}>
               None today
-            </div>
-            <div className="mini-stat-sub">Awaiting today&apos;s floor logs</div>
-          </>
+            </span>
+          </div>
         )}
       </div>
 
       <div className="mini-stat">
         <div className="mini-stat-label">
           {pendingCount > 0 || !isOnline ? (
-            <CloudOff size={14} color="#fbbf24" />
+            <CloudOff size={13} color="#f59e0b" />
           ) : (
-            <PackageCheck size={14} color="#34d399" />
+            <PackageCheck size={13} color="#10b981" />
           )}
-          <span>Offline Vault Queue</span>
+          <span>Offline Vault</span>
         </div>
-        <div
-          className="mini-stat-value"
-          style={{
-            color: pendingCount > 0 ? 'var(--hand-text)' : 'var(--emerald-text)',
-          }}
-        >
-          {pendingCount}
-        </div>
-        <div className="mini-stat-sub">
-          {pendingCount > 0
-            ? 'Saved Offline — Will Auto-Sync'
-            : isOnline
-              ? 'All local entries synced'
-              : 'Offline mode ready'}
+        <div className="mini-stat-inline">
+          <span
+            className="mini-stat-value tabular"
+            style={{
+              color: pendingCount > 0 ? 'var(--hand-text)' : 'var(--emerald-text)',
+            }}
+          >
+            {pendingCount}
+          </span>
+          <span className="mini-stat-sub">
+            {pendingCount > 0
+              ? 'Saved Offline — Will Auto-Sync'
+              : isOnline
+                ? 'All synced'
+                : 'Ready offline'}
+          </span>
         </div>
       </div>
     </section>
