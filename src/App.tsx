@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
+import { AdminDrawer } from './components/AdminDrawer';
 import { DamageEntryForm } from './components/DamageEntryForm';
-import { HandoverSetupModal } from './components/HandoverSetupModal';
 import {
   InstallPromptBanner,
   type BeforeInstallPromptEvent,
@@ -13,24 +13,36 @@ import { RetentionLogSection } from './components/RetentionLogSection';
 import { SplashScreen } from './components/SplashScreen';
 import { TopBar } from './components/TopBar';
 import {
+  deleteAdminFromSheet,
   fetchSkuMasterFromSheet,
+  flushPendingDamageChanges,
+  mergeRemoteAndLocalRecords,
   postSheetAdd,
   postSheetDelete,
+  syncAllFromSheet,
   syncWithSheet,
+  upsertAdminToSheet,
   upsertSkusToSheet,
 } from './services/sheetsApi';
 import {
   addSupervisorName,
+  clearPendingAdminOp,
+  deleteLocalAdminUser,
+  enqueuePendingAdminDelete,
+  enqueuePendingAdminUpsert,
   enqueuePendingSku,
   getEffectiveSheetConfig,
   getLastEntryTemplate,
   getLastSupervisor,
   getLastSyncTime,
   getStoredTheme,
+  loadAdminUsers,
   loadLocalRecords,
+  loadPendingAdminOps,
   loadPendingSkus,
   loadSkuMaster,
   loadSupervisors,
+  mergeCloudAdminUsers,
   mergeCloudSkus,
   rememberLoggedSku,
   removePendingSkus,
@@ -39,11 +51,13 @@ import {
   saveLastSyncTime,
   saveLocalRecords,
   saveTheme,
+  upsertLocalAdminUser,
   upsertLocalSku,
   type LastEntryTemplate,
   type ThemeMode,
 } from './services/storage';
 import type {
+  AdminUser,
   DamageRecord,
   ExportIssueFilter,
   RetentionWindow,
@@ -107,6 +121,9 @@ export function App() {
     getEffectiveSheetConfig(),
   );
   const [skuMaster, setSkuMaster] = useState<SkuItem[]>(() => loadSkuMaster());
+  const [adminUsers, setAdminUsers] = useState<AdminUser[]>(() =>
+    loadAdminUsers(),
+  );
   const [supervisors, setSupervisors] = useState<string[]>(() =>
     loadSupervisors(),
   );
@@ -213,6 +230,25 @@ export function App() {
     saveLocalRecords(records);
   }, [records]);
 
+  const flushPendingAdmins = useCallback(async (config: SheetConfig) => {
+    if (config.source === 'none') return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    const ops = loadPendingAdminOps();
+    for (const op of ops) {
+      try {
+        if (op.type === 'upsert') {
+          await upsertAdminToSheet(config.apiUrl, config.apiToken, op.user);
+          clearPendingAdminOp(op.user.username);
+        } else {
+          await deleteAdminFromSheet(config.apiUrl, config.apiToken, op.username);
+          clearPendingAdminOp(op.username);
+        }
+      } catch {
+        // Keep queued for next sync attempt
+      }
+    }
+  }, []);
+
   const syncSkuMasterWithSheet = useCallback(
     async (config: SheetConfig, forceFetchCloud: boolean) => {
       if (skuSyncInFlightRef.current) return;
@@ -255,6 +291,62 @@ export function App() {
     [],
   );
 
+  const performFullOrIncrementalSync = useCallback(
+    async (config: SheetConfig, fullSync: boolean) => {
+      const currentLocal = loadLocalRecords();
+      const pendingSkus = loadPendingSkus();
+
+      if (fullSync) {
+        const [damageFlushed] = await Promise.all([
+          flushPendingDamageChanges(config, currentLocal),
+          flushPendingAdmins(config),
+          pendingSkus.length > 0
+            ? upsertSkusToSheet(config.apiUrl, config.apiToken, pendingSkus, {
+                batchSize: 500,
+              }).then(() => {
+                removePendingSkus(pendingSkus.map((p) => p.code));
+              })
+            : Promise.resolve(),
+        ]);
+
+        const allPayload = await syncAllFromSheet(config.apiUrl, config.apiToken);
+        if (allPayload) {
+          const mergedLogs = mergeRemoteAndLocalRecords(
+            allPayload.damageLogs,
+            damageFlushed.remainingPendingAdds,
+            damageFlushed.remainingPendingDeleteIds,
+          );
+          setRecords(mergedLogs);
+          saveLocalRecords(mergedLogs);
+
+          const mergedSkus = mergeCloudSkus(allPayload.skus, loadPendingSkus());
+          setSkuMaster(mergedSkus);
+          lastSkuFetchAtRef.current = Date.now();
+
+          const mergedAdmins = mergeCloudAdminUsers(allPayload.admins);
+          setAdminUsers(mergedAdmins);
+
+          return {
+            records: mergedLogs,
+            pushedAdds: damageFlushed.pushedAdds,
+            pushedDeletes: damageFlushed.pushedDeletes,
+            failedCount: damageFlushed.failedCount,
+          };
+        }
+      }
+
+      const [result] = await Promise.all([
+        syncWithSheet(config, currentLocal),
+        syncSkuMasterWithSheet(config, fullSync),
+        flushPendingAdmins(config),
+      ]);
+      setRecords(result.records);
+      saveLocalRecords(result.records);
+      return result;
+    },
+    [flushPendingAdmins, syncSkuMasterWithSheet],
+  );
+
   const runBackgroundSync = useCallback(
     async (options: { notifyOnResult: boolean; notifyOnFlush: boolean }) => {
       if (syncInFlightRef.current) return;
@@ -264,7 +356,7 @@ export function App() {
       if (activeConfig.source === 'none') {
         if (options.notifyOnResult) {
           notify(
-            'Running in Local Offline Mode. Open Handover Setup to link a Company Sheet.',
+            'Running in Local Offline Mode. Open IT Setup to link a Company Sheet.',
             'warning',
           );
           setSetupOpen(true);
@@ -288,13 +380,7 @@ export function App() {
       }
 
       try {
-        const currentLocal = loadLocalRecords();
-        const [result] = await Promise.all([
-          syncWithSheet(activeConfig, currentLocal),
-          syncSkuMasterWithSheet(activeConfig, true),
-        ]);
-        setRecords(result.records);
-        saveLocalRecords(result.records);
+        const result = await performFullOrIncrementalSync(activeConfig, true);
 
         const nowIso = new Date().toISOString();
         saveLastSyncTime(nowIso);
@@ -336,28 +422,23 @@ export function App() {
         }
       }
     },
-    [notify, syncSkuMasterWithSheet],
+    [notify, performFullOrIncrementalSync],
   );
 
-  // Real-time 10-second background polling + offline queue auto-flush + SKU_Master sync
+  // Real-time 10-second background polling + offline queue auto-flush + SKU_Master & Admin_Users sync
   useEffect(() => {
-    const syncSilently = (notifyOnFlush: boolean, forceFetchSkus = false) => {
+    const syncSilently = (notifyOnFlush: boolean, forceFullSync = false) => {
       if (syncInFlightRef.current) return;
       const cfg = getEffectiveSheetConfig();
       if (cfg.source === 'none') return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
       pollCountRef.current += 1;
-      const shouldFetchSkus = forceFetchSkus || pollCountRef.current % 3 === 1;
+      const shouldFullSync = forceFullSync || pollCountRef.current % 6 === 1;
 
       syncInFlightRef.current = true;
-      void Promise.all([
-        syncWithSheet(cfg, loadLocalRecords()),
-        syncSkuMasterWithSheet(cfg, shouldFetchSkus),
-      ])
-        .then(([result]) => {
-          setRecords(result.records);
-          saveLocalRecords(result.records);
+      void performFullOrIncrementalSync(cfg, shouldFullSync)
+        .then((result) => {
           const nowIso = new Date().toISOString();
           saveLastSyncTime(nowIso);
           setLastSyncIso(nowIso);
@@ -414,7 +495,7 @@ export function App() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [notify, syncSkuMasterWithSheet]);
+  }, [notify, performFullOrIncrementalSync]);
 
   const handleInstallClick = async () => {
     if (!deferredPrompt) return;
@@ -633,6 +714,104 @@ export function App() {
     }
   };
 
+  const handleSyncSkusNow = async () => {
+    const activeConfig = getEffectiveSheetConfig();
+    if (activeConfig.source === 'none') {
+      notify('Connect a Google Sheet endpoint first.', 'warning');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      notify('Device is offline. Cannot pull SKU_Master.', 'warning');
+      return;
+    }
+    try {
+      await syncSkuMasterWithSheet(activeConfig, true);
+      notify(
+        `Synced ${loadSkuMaster().length.toLocaleString()} SKUs from SKU_Master.`,
+        'success',
+      );
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Failed to sync SKU_Master.',
+        'error',
+      );
+    }
+  };
+
+  const handleUpsertAdminUser = async (user: AdminUser) => {
+    const activeConfig = getEffectiveSheetConfig();
+    if (
+      activeConfig.source === 'none' ||
+      (typeof navigator !== 'undefined' && !navigator.onLine)
+    ) {
+      const updated = upsertLocalAdminUser(user, 'pending_upsert');
+      setAdminUsers(updated);
+      enqueuePendingAdminUpsert(user);
+      notify(
+        `Saved admin "${user.username}" locally (queued to sync to Admin_Users).`,
+        'warning',
+      );
+      return;
+    }
+
+    const optimistic = upsertLocalAdminUser(user, 'synced');
+    setAdminUsers(optimistic);
+    try {
+      await upsertAdminToSheet(activeConfig.apiUrl, activeConfig.apiToken, user);
+      clearPendingAdminOp(user.username);
+      notify(
+        `Saved admin "${user.username}" (${user.role}) to Admin_Users.`,
+        'success',
+      );
+    } catch {
+      const queued = upsertLocalAdminUser(user, 'pending_upsert');
+      setAdminUsers(queued);
+      enqueuePendingAdminUpsert(user);
+      notify(
+        `Saved admin "${user.username}" offline — queued to sync to Admin_Users.`,
+        'warning',
+      );
+    }
+  };
+
+  const handleDeleteAdminUser = async (username: string) => {
+    const activeConfig = getEffectiveSheetConfig();
+    const updated = deleteLocalAdminUser(username);
+    setAdminUsers(updated);
+
+    if (
+      activeConfig.source === 'none' ||
+      (typeof navigator !== 'undefined' && !navigator.onLine)
+    ) {
+      enqueuePendingAdminDelete(username);
+      notify(
+        `Removed "${username}" locally (queued to delete from Admin_Users).`,
+        'warning',
+      );
+      return;
+    }
+
+    try {
+      await deleteAdminFromSheet(
+        activeConfig.apiUrl,
+        activeConfig.apiToken,
+        username,
+      );
+      clearPendingAdminOp(username);
+      notify(`Deleted admin "${username}" from Admin_Users.`, 'success');
+    } catch {
+      enqueuePendingAdminDelete(username);
+      notify(
+        `Removed "${username}" locally — queued deletion for Admin_Users.`,
+        'warning',
+      );
+    }
+  };
+
+  const handleRefreshAllCloud = async () => {
+    await runBackgroundSync({ notifyOnResult: false, notifyOnFlush: false });
+  };
+
   const retentionRecords = useMemo(() => {
     const active = records.filter((r) => r.syncStatus !== 'pending_delete');
     if (retentionWindow === 'all') return active;
@@ -787,10 +966,23 @@ export function App() {
       </div>
 
       {setupOpen && (
-        <HandoverSetupModal
+        <AdminDrawer
+          open={setupOpen}
           currentConfig={sheetConfig}
+          records={records}
+          skuMaster={skuMaster}
+          adminUsers={adminUsers}
           supervisors={supervisors}
+          skuImportStatus={skuImportStatus}
           onSupervisorsChange={setSupervisors}
+          onSaveNewSku={handleSaveNewSku}
+          onImportSkuMaster={handleImportSkuMaster}
+          onSyncSkusNow={handleSyncSkusNow}
+          onDeleteRecord={handleDeleteRecord}
+          onExportXlsx={handleExportXlsx}
+          onUpsertAdminUser={handleUpsertAdminUser}
+          onDeleteAdminUser={handleDeleteAdminUser}
+          onRefreshAllCloud={handleRefreshAllCloud}
           onClose={() => setSetupOpen(false)}
           onConnected={async () => {
             setSheetConfig(getEffectiveSheetConfig());

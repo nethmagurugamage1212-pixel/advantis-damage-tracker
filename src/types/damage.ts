@@ -36,6 +36,19 @@ export interface SheetConfig {
   source: 'localStorage' | 'env' | 'none';
 }
 
+export type AdminRole = 'Super Admin' | 'Admin';
+
+export type AdminStatus = 'Active' | 'Disabled';
+
+export interface AdminUser {
+  username: string;
+  role: AdminRole;
+  pin: string;
+  status: AdminStatus;
+  createdAt: string;
+  syncStatus?: 'synced' | 'pending_upsert' | 'pending_delete';
+}
+
 export type RetentionWindow = '7d' | '30d' | '60d' | 'all';
 
 export type ExportIssueFilter =

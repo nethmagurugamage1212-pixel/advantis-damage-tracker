@@ -1,11 +1,10 @@
 import {
   Cloud,
   CloudOff,
-  Database,
   Download,
   Moon,
   RefreshCw,
-  ShieldCheck,
+  Settings,
   Sun,
 } from 'lucide-react';
 import type { ThemeMode } from '../services/storage';
@@ -133,10 +132,12 @@ export function TopBar({
 
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-secondary btn-it-setup"
             onClick={onOpenSetup}
+            title="IT Setup & Admin Drawer"
+            aria-label="Open IT Setup Admin Drawer"
           >
-            {isConnected ? <ShieldCheck size={15} /> : <Database size={15} />}
+            <Settings size={15} />
             <span>IT Setup</span>
           </button>
         </div>

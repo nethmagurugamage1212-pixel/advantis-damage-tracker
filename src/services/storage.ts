@@ -1,16 +1,26 @@
-import { DEFAULT_ADMIN_PIN, DEFAULT_SKUS } from '../constants/seedData';
+import {
+  DEFAULT_ADMIN_PIN,
+  DEFAULT_ADMIN_USERS,
+  DEFAULT_SKUS,
+} from '../constants/seedData';
 import type {
+  AdminRole,
+  AdminStatus,
+  AdminUser,
   DamageRecord,
   IssueType,
   SheetConfig,
   SkuItem,
 } from '../types/damage';
+import { getColomboTimestamp } from '../utils/date';
 import { resolveSkuDescription } from '../utils/skuParser';
 
 const KEYS = {
   RECORDS: 'advantis_damage_records_v1',
   SHEET_CONFIG: 'advantis_sheet_config_v1',
   ADMIN_PIN: 'advantis_admin_pin_v1',
+  ADMIN_USERS: 'advantis_admin_users_v1',
+  PENDING_ADMIN_OPS: 'advantis_pending_admin_ops_v1',
   SKU_MASTER: 'advantis_sku_master_v1',
   PENDING_SKUS: 'advantis_pending_skus_v1',
   SUPERVISORS: 'advantis_supervisors_v1',
@@ -469,4 +479,181 @@ export function saveTheme(theme: ThemeMode): void {
   } catch {
     // Ignore
   }
+}
+
+export type PendingAdminOp =
+  | { type: 'upsert'; user: AdminUser }
+  | { type: 'delete'; username: string };
+
+function normalizeAdminRole(raw: unknown): AdminRole {
+  return String(raw ?? '').trim() === 'Super Admin' ? 'Super Admin' : 'Admin';
+}
+
+function normalizeAdminStatus(raw: unknown): AdminStatus {
+  return String(raw ?? '').trim() === 'Disabled' ? 'Disabled' : 'Active';
+}
+
+function normalizeAdminUser(raw: Partial<AdminUser>): AdminUser | null {
+  const username = String(raw.username ?? '').trim();
+  if (!username) return null;
+  const pin = String(raw.pin ?? '1234').trim() || '1234';
+  return {
+    username,
+    role: normalizeAdminRole(raw.role),
+    pin,
+    status: normalizeAdminStatus(raw.status),
+    createdAt: String(raw.createdAt ?? '').trim() || getColomboTimestamp(),
+    syncStatus: raw.syncStatus ?? 'synced',
+  };
+}
+
+export function loadAdminUsers(): AdminUser[] {
+  const stored = safeReadJson<unknown[]>(KEYS.ADMIN_USERS, []);
+  const map = new Map<string, AdminUser>();
+  if (Array.isArray(stored) && stored.length > 0) {
+    for (const raw of stored) {
+      if (!raw || typeof raw !== 'object') continue;
+      const norm = normalizeAdminUser(raw as Partial<AdminUser>);
+      if (norm) {
+        map.set(norm.username.toLowerCase(), norm);
+      }
+    }
+  }
+  if (map.size === 0) {
+    for (const def of DEFAULT_ADMIN_USERS) {
+      map.set(def.username.toLowerCase(), { ...def });
+    }
+    safeWriteJson(KEYS.ADMIN_USERS, Array.from(map.values()));
+  }
+  return Array.from(map.values());
+}
+
+export function saveAdminUsers(users: AdminUser[]): void {
+  safeWriteJson(KEYS.ADMIN_USERS, users);
+}
+
+export function authenticateAdmin(
+  username: string,
+  pin: string,
+): { ok: true; user: AdminUser } | { ok: false; error: string } {
+  const cleanUser = username.trim().toLowerCase();
+  const cleanPin = pin.trim();
+  if (!cleanUser || !cleanPin) {
+    return { ok: false, error: 'Username and PIN are required.' };
+  }
+  const users = loadAdminUsers();
+  const matched = users.find((u) => u.username.toLowerCase() === cleanUser);
+  if (!matched || matched.pin !== cleanPin) {
+    return { ok: false, error: 'Invalid username or PIN.' };
+  }
+  if (matched.status !== 'Active') {
+    return { ok: false, error: 'This account is disabled. Contact Super Admin.' };
+  }
+  return { ok: true, user: matched };
+}
+
+export function upsertLocalAdminUser(
+  user: AdminUser,
+  syncStatus: AdminUser['syncStatus'] = 'synced',
+): AdminUser[] {
+  const norm = normalizeAdminUser({ ...user, syncStatus });
+  if (!norm) return loadAdminUsers();
+  const current = loadAdminUsers();
+  const idx = current.findIndex(
+    (u) => u.username.toLowerCase() === norm.username.toLowerCase(),
+  );
+  const next = [...current];
+  if (idx >= 0) {
+    next[idx] = {
+      ...norm,
+      createdAt: current[idx].createdAt || norm.createdAt,
+    };
+  } else {
+    next.push(norm);
+  }
+  saveAdminUsers(next);
+  return next;
+}
+
+export function deleteLocalAdminUser(username: string): AdminUser[] {
+  const target = username.trim().toLowerCase();
+  const next = loadAdminUsers().filter(
+    (u) => u.username.toLowerCase() !== target,
+  );
+  saveAdminUsers(next);
+  return next;
+}
+
+export function loadPendingAdminOps(): PendingAdminOp[] {
+  return safeReadJson<PendingAdminOp[]>(KEYS.PENDING_ADMIN_OPS, []);
+}
+
+export function savePendingAdminOps(ops: PendingAdminOp[]): void {
+  safeWriteJson(KEYS.PENDING_ADMIN_OPS, ops);
+}
+
+export function enqueuePendingAdminUpsert(user: AdminUser): PendingAdminOp[] {
+  const key = user.username.trim().toLowerCase();
+  const next = loadPendingAdminOps().filter((op) => {
+    const opKey =
+      op.type === 'upsert'
+        ? op.user.username.trim().toLowerCase()
+        : op.username.trim().toLowerCase();
+    return opKey !== key;
+  });
+  next.push({ type: 'upsert', user: { ...user, syncStatus: 'pending_upsert' } });
+  savePendingAdminOps(next);
+  return next;
+}
+
+export function enqueuePendingAdminDelete(username: string): PendingAdminOp[] {
+  const key = username.trim().toLowerCase();
+  const next = loadPendingAdminOps().filter((op) => {
+    const opKey =
+      op.type === 'upsert'
+        ? op.user.username.trim().toLowerCase()
+        : op.username.trim().toLowerCase();
+    return opKey !== key;
+  });
+  next.push({ type: 'delete', username: username.trim() });
+  savePendingAdminOps(next);
+  return next;
+}
+
+export function clearPendingAdminOp(username: string): PendingAdminOp[] {
+  const key = username.trim().toLowerCase();
+  const next = loadPendingAdminOps().filter((op) => {
+    const opKey =
+      op.type === 'upsert'
+        ? op.user.username.trim().toLowerCase()
+        : op.username.trim().toLowerCase();
+    return opKey !== key;
+  });
+  savePendingAdminOps(next);
+  return next;
+}
+
+export function mergeCloudAdminUsers(cloudUsers: AdminUser[]): AdminUser[] {
+  const base = cloudUsers.length > 0 ? cloudUsers : loadAdminUsers();
+  const map = new Map<string, AdminUser>();
+  for (const raw of base) {
+    const norm = normalizeAdminUser({ ...raw, syncStatus: 'synced' });
+    if (norm) map.set(norm.username.toLowerCase(), norm);
+  }
+  for (const op of loadPendingAdminOps()) {
+    if (op.type === 'upsert') {
+      const norm = normalizeAdminUser({ ...op.user, syncStatus: 'pending_upsert' });
+      if (norm) map.set(norm.username.toLowerCase(), norm);
+    } else if (op.type === 'delete') {
+      map.delete(op.username.trim().toLowerCase());
+    }
+  }
+  if (map.size === 0) {
+    for (const def of DEFAULT_ADMIN_USERS) {
+      map.set(def.username.toLowerCase(), { ...def });
+    }
+  }
+  const merged = Array.from(map.values());
+  saveAdminUsers(merged);
+  return merged;
 }
