@@ -165,15 +165,19 @@ body {
   max-width: 360px;
 }
 
-.splash-emblem-wrap {
-  width: 88px;
-  height: 88px;
-  border-radius: 24px;
-  display: grid;
-  place-items: center;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(125, 211, 252, 0.28);
-  box-shadow: 0 22px 48px -14px rgba(14, 165, 233, 0.55);
+.splash-logo-pill {
+  padding: 16px 26px;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow:
+    0 24px 54px -16px rgba(14, 165, 233, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+
+.splash-logo-img {
+  width: min(260px, 72vw);
+  height: auto;
+  display: block;
 }
 
 .splash-title {
