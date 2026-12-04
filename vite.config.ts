@@ -7,7 +7,12 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['advantis-emblem.svg', 'advantis-logo.png', 'icons/*.png'],
+      includeAssets: [
+        'advantis-emblem.svg',
+        'advantis-logo.png',
+        'advantis-warehouse-bg.png',
+        'icons/*.png',
+      ],
       manifest: {
         name: 'Advantis Warehouse Damage Tracker',
         short_name: 'Advantis Hub',

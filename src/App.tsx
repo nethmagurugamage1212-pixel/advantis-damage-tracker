@@ -550,6 +550,10 @@ export function App() {
     <>
       <SplashScreen />
 
+      <div className="portal-bg-layer no-print" aria-hidden="true">
+        <div className="portal-bg-image" />
+      </div>
+
       <div className="app-shell">
         <TopBar
           sheetConfig={sheetConfig}
