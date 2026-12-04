@@ -69,8 +69,6 @@ export function DamageEntryForm({
       .slice(0, 10);
   }, [itemCode, skuMaster]);
 
-  const quickSkus = useMemo(() => skuMaster.slice(0, 4), [skuMaster]);
-
   const handleCodeChange = (rawVal: string) => {
     const upper = rawVal.toUpperCase();
     setItemCode(upper);
@@ -131,7 +129,7 @@ export function DamageEntryForm({
       return;
     }
     if (!cleanCode) {
-      setFormError('Step 1: Please enter or tap an Item Code.');
+      setFormError('Step 1: Please enter an Item Code.');
       return;
     }
     if (!issueType) {
@@ -217,26 +215,6 @@ export function DamageEntryForm({
             <span>Pick or Type Item</span>
           </div>
 
-          {quickSkus.length > 0 && (
-            <div className="chip-row" aria-label="Quick tap items">
-              {quickSkus.map((sku) => (
-                <button
-                  key={sku.code}
-                  type="button"
-                  className={`chip-btn ${
-                    itemCode.trim().toUpperCase() === sku.code ? 'active' : ''
-                  }`}
-                  onClick={() => handleSelectSku(sku)}
-                >
-                  <span className="mono" style={{ fontWeight: 700 }}>
-                    {sku.code}
-                  </span>
-                  {sku.description ? ` • ${sku.description}` : ''}
-                </button>
-              ))}
-            </div>
-          )}
-
           <div className="autocomplete-wrap" style={{ marginBottom: '10px' }}>
             <label className="field-label" htmlFor="entry-sku">
               <span>Item Code *</span>
@@ -245,7 +223,7 @@ export function DamageEntryForm({
               id="entry-sku"
               type="text"
               className="field-input mono"
-              placeholder="Tap above or type code (e.g. AM 549 89)"
+              placeholder="Type or select item code"
               value={itemCode}
               onChange={(e) => handleCodeChange(e.target.value)}
               onFocus={() => setShowSuggestions(true)}
